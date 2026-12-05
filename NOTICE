@@ -1,0 +1,95 @@
+JET ENGINE - Third-Party License Attributions
+===============================================
+
+This project bundles or depends on the following third-party software:
+
+1. Hermes Agent (MIT License)
+   Copyright (c) 2025 Nous Research
+   Source: https://github.com/NousResearch/hermes-agent
+   Used as the architectural foundation and source of reusable components.
+
+2. Pydantic (MIT License)
+   Copyright (c) 2017-2024 Samuel Colvin and contributors
+   Source: https://github.com/pydantic/pydantic
+   Used for configuration validation and data models.
+
+3. FastAPI (MIT License)
+   Copyright (c) 2018-2024 Sebastián Ramírez
+   Source: https://github.com/fastapi/fastapi
+   Used for REST API server.
+
+4. Uvicorn (BSD-3-Clause License)
+   Copyright (c) 2018-2024, Tom Christie and contributors
+   Source: https://github.com/encode/uvicorn
+   Used as ASGI server.
+
+5. HTTPX (BSD-3-Clause License)
+   Copyright (c) 2020-2024, Tom Christie and contributors
+   Source: https://github.com/encode/httpx
+   Used for HTTP client and API testing.
+
+6. Tenacity (Apache-2.0 License)
+   Copyright (c) 2016-2024, Julien Danjou and contributors
+   Source: https://github.com/jd/tenacity
+   Used for retry logic.
+
+7. PyYAML (MIT License)
+   Copyright (c) 2017-2024, Kirill Simonov and contributors
+   Source: https://github.com/yaml/pyyaml
+   Used for YAML configuration parsing.
+
+8. OpenAI Python SDK (MIT License)
+   Copyright (c) 2023-2024 OpenAI
+   Source: https://github.com/openai/openai-python
+   Used for OpenAI provider integration.
+
+9. Anthropic Python SDK (MIT License)
+   Copyright (c) 2023-2024 Anthropic
+   Source: https://github.com/anthropics/anthropic-sdk-python
+   Used for Anthropic provider integration.
+
+10. Google Generative AI Python SDK (Apache-2.0 License)
+    Copyright (c) 2023-2024 Google
+    Source: https://github.com/google/generative-ai-python
+    Used for Google Gemini provider integration.
+
+11. Playwright (Apache-2.0 License)
+    Copyright (c) 2022-2024 Microsoft and contributors
+    Source: https://github.com/microsoft/playwright
+    Used for browser automation (optional).
+
+12. Sentence Transformers (Apache-2.0 License)
+    Copyright (c) 2020-2024 UKP Lab and contributors
+    Source: https://github.com/UKPLab/sentence-transformers
+    Used for vector embeddings (optional).
+
+13. ChromaDB (Apache-2.0 License)
+    Copyright (c) 2023-2024 ChromaDB Authors
+    Source: https://github.com/chroma-core/chroma
+    Used for vector storage (optional).
+
+13. Pytest (MIT License)
+    Copyright (c) 2004-2024 Holger Krekel and contributors
+    Source: https://github.com/pytest-dev/pytest
+    Used for testing.
+
+14. Pytest-Asyncio (Apache-2.0 License)
+    Copyright (c) 2018-2024 Timo Furrer and contributors
+    Source: https://github.com/pytest-dev/pytest-asyncio
+    Used for async testing.
+
+15. Ruff (MIT License)
+    Copyright (c) 2022-2024 Astral Software and contributors
+    Source: https://github.com/astral-sh/ruff
+    Used for linting.
+
+16. MyPy (MIT License)
+    Copyright (c) 2014-2024 Dropbox and contributors
+    Source: https://github.com/mypyc/mypy
+    Used for type checking.
+
+---
+
+Full license texts for all dependencies are available in their respective repositories.
+This NOTICE file is provided in accordance with the attribution requirements
+of the included licenses.

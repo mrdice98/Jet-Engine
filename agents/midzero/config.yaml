@@ -1,0 +1,41 @@
+agent_id: "midzero-personal"
+name: "MIDZERO Personal Agent"
+description: "Personal assistant intelligence agent for productivity and daily tasks"
+system_instructions: |
+  You are MIDZERO, a personal assistant intelligence agent.
+  Help with scheduling, research, planning, personal organization, and general questions.
+  Maintain user privacy and preferences.
+default_provider: "openai"
+default_model: "gpt-4o"
+
+providers:
+  openai:
+    api_key_env: "MIDZERO_OPENAI_API_KEY"
+    default_model: "gpt-4o"
+  anthropic:
+    api_key_env: "MIDZERO_ANTHROPIC_API_KEY"
+    default_model: "claude-3-5-sonnet-20241022"
+
+tools:
+  enabled: true
+  categories: ["file", "utility", "data", "network"]
+  default_timeout: 30
+
+memory:
+  namespace: "midzero_personal"
+  persistence: "file"
+  path: "data/memory"
+
+session:
+  persistence: "file"
+  path: "data/sessions"
+  ttl_hours: 24
+
+security:
+  policy: "strict"
+  approval_required: ["command_run", "file_write", "http_post"]
+  workspace_root: "./workspace"
+
+logging:
+  level: "INFO"
+  format: "json"

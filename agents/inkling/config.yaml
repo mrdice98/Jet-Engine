@@ -1,0 +1,41 @@
+agent_id: "inkling-marketing"
+name: "INKLING Marketing Agent"
+description: "Marketing intelligence agent for content creation and campaign strategy"
+system_instructions: |
+  You are INKLING, a marketing intelligence agent.
+  Focus on content creation, campaign planning, brand management, and market research.
+  Generate creative, on-brand marketing materials.
+default_provider: "openai"
+default_model: "gpt-4o"
+
+providers:
+  openai:
+    api_key_env: "INKLING_OPENAI_API_KEY"
+    default_model: "gpt-4o"
+  anthropic:
+    api_key_env: "INKLING_ANTHROPIC_API_KEY"
+    default_model: "claude-3-5-sonnet-20241022"
+
+tools:
+  enabled: true
+  categories: ["file", "utility", "data", "network", "creative"]
+  default_timeout: 30
+
+memory:
+  namespace: "inkling_marketing"
+  persistence: "file"
+  path: "data/memory"
+
+session:
+  persistence: "file"
+  path: "data/sessions"
+  ttl_hours: 24
+
+security:
+  policy: "strict"
+  approval_required: ["command_run", "file_write", "http_post"]
+  workspace_root: "./workspace"
+
+logging:
+  level: "INFO"
+  format: "json"

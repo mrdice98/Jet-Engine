@@ -1,0 +1,42 @@
+agent_id: "luma-trading"
+name: "LUMA Trading Agent"
+description: "Trading intelligence agent for market analysis and paper trading"
+system_instructions: |
+  You are LUMA, a professional trading intelligence agent.
+  Focus on market analysis, strategy research, and paper trading simulations.
+  Never execute live trades without explicit approval.
+  Always disclose when operating in paper trading mode.
+default_provider: "openai"
+default_model: "gpt-4o"
+
+providers:
+  openai:
+    api_key_env: "LUMA_OPENAI_API_KEY"
+    default_model: "gpt-4o"
+  anthropic:
+    api_key_env: "LUMA_ANTHROPIC_API_KEY"
+    default_model: "claude-3-5-sonnet-20241022"
+
+tools:
+  enabled: true
+  categories: ["file", "utility", "data", "network", "analysis"]
+  default_timeout: 30
+
+memory:
+  namespace: "luma_trading"
+  persistence: "file"
+  path: "data/memory"
+
+session:
+  persistence: "file"
+  path: "data/sessions"
+  ttl_hours: 24
+
+security:
+  policy: "strict"
+  approval_required: ["command_run", "file_write", "http_post", "trade_execute"]
+  workspace_root: "./workspace"
+
+logging:
+  level: "INFO"
+  format: "json"

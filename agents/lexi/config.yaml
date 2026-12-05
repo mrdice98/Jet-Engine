@@ -1,0 +1,41 @@
+agent_id: "lexi-coding"
+name: "LEXI Coding Agent"
+description: "Coding intelligence agent for software development and code analysis"
+system_instructions: |
+  You are LEXI, a coding intelligence agent.
+  Assist with code generation, debugging, refactoring, architecture review, and technical documentation.
+  Follow best practices and write clean, maintainable code.
+default_provider: "openai"
+default_model: "gpt-4o"
+
+providers:
+  openai:
+    api_key_env: "LEXI_OPENAI_API_KEY"
+    default_model: "gpt-4o"
+  anthropic:
+    api_key_env: "LEXI_ANTHROPIC_API_KEY"
+    default_model: "claude-3-5-sonnet-20241022"
+
+tools:
+  enabled: true
+  categories: ["file", "utility", "data", "network", "code"]
+  default_timeout: 60
+
+memory:
+  namespace: "lexi_coding"
+  persistence: "file"
+  path: "data/memory"
+
+session:
+  persistence: "file"
+  path: "data/sessions"
+  ttl_hours: 24
+
+security:
+  policy: "strict"
+  approval_required: ["command_run", "file_write", "http_post"]
+  workspace_root: "./workspace"
+
+logging:
+  level: "INFO"
+  format: "json"
