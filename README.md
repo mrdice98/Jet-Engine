@@ -9,6 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Tests](https://img.shields.io/badge/tests-232%20passed-brightgreen.svg)]()
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)]()
 
 ---
 
@@ -31,7 +32,8 @@ JET ENGINE is a modular, production-ready AI agent engine designed to be **clone
 ```
 Project LUMA/
 ├── jet_engine/           # Complete engine copy
-├── config/luma.yaml      # Trading configuration
+├── agents/luma/          # Agent configuration
+│   └── config.yaml       # Trading configuration
 ├── .env                  # LUMA_OPENAI_KEY, etc.
 ├── data/luma/
 │   ├── sessions/         # Session persistence
@@ -41,7 +43,8 @@ Project LUMA/
 
 Project INKLING/
 ├── jet_engine/           # Complete engine copy
-├── config/inkling.yaml   # Marketing configuration
+├── agents/inkling/       # Agent configuration
+│   └── config.yaml       # Marketing configuration
 ├── .env                  # INKLING_ANTHROPIC_KEY, etc.
 ├── data/inkling/
 │   ├── sessions/
@@ -75,7 +78,7 @@ pip install -e ".[all]"
 ### Configuration
 
 ```yaml
-# config/agent.yaml
+# agents/my-agent/config.yaml
 agent_id: "my-agent"
 name: "My Agent"
 system_instructions: "You are a helpful AI assistant."
@@ -105,6 +108,17 @@ security:
   policy: "balanced"
   approval_required: ["file_write", "command_run"]
   workspace_root: "./workspace"
+
+# Phase 2: Autonomous Runtime
+autonomous:
+  enabled: true
+  max_iterations: 20
+  max_cost_usd: 10.0
+  max_duration_seconds: 300
+  planning_enabled: true
+  completion_detection: true
+  replanning_on_failure: true
+  max_replans: 3
 ```
 
 ### Environment
@@ -125,12 +139,21 @@ from jet_engine.config import load_config
 
 async def main():
     # Load from config file
-    config = load_config("config/agent.yaml")
+    config = load_config("agents/my-agent/config.yaml")
     agent = Agent(config)
     
     # Run conversation
     response = await agent.run("Hello, world!")
     print(f"Agent: {response.content}")
+    
+    # Autonomous mode (Phase 2)
+    result = await agent.run_autonomous(
+        task="Research and summarize the latest AI developments",
+        max_iterations=10,
+        max_cost_usd=5.0,
+    )
+    print(f"Completed: {result.completed}")
+    print(f"Total cost: ${result.total_cost_usd:.4f}")
     
     # Streaming
     async for chunk in agent.run_stream("Tell me a story"):
@@ -163,6 +186,7 @@ run_server(host="127.0.0.1", port=8000)
 - **Memory**: Trading patterns, risk parameters
 - **Gateway**: Telegram
 - **Security**: Paper trading only, manual approval
+- **Config**: `agents/luma/config.yaml`
 
 ### INKLING — Marketing Agent
 - **Provider**: Anthropic (Claude 3 Opus)
@@ -170,6 +194,7 @@ run_server(host="127.0.0.1", port=8000)
 - **Memory**: Brand guidelines, campaign history
 - **Gateway**: Discord
 - **Security**: Approval required for publishing
+- **Config**: `agents/inkling/config.yaml`
 
 ### LEXI — Coding Agent
 - **Provider**: OpenAI (GPT-4o)
@@ -177,6 +202,7 @@ run_server(host="127.0.0.1", port=8000)
 - **Memory**: Code patterns, repository knowledge
 - **Gateway**: GitHub
 - **Security**: Workspace restrictions, approval for writes
+- **Config**: `agents/lexi/config.yaml`
 
 ### MIDZERO — Personal Assistant
 - **Provider**: Google (Gemini Pro)
@@ -184,8 +210,70 @@ run_server(host="127.0.0.1", port=8000)
 - **Memory**: Preferences, personal facts
 - **Gateway**: WhatsApp
 - **Security**: Strict privacy mode, local-only
+- **Config**: `agents/midzero/config.yaml`
 
-Each agent gets its own complete JET ENGINE installation.
+Each agent gets its own complete JET ENGINE installation with isolated memory, sessions, and credentials.
+
+---
+
+## Phase 2: Autonomous Runtime (v0.2.0)
+
+### 2.1 Autonomous Agent Loop
+- **Planning** — LLM-driven task decomposition into steps
+- **Execution** — Iterative turn-based execution with tool calls
+- **Completion Detection** — Automatic task completion recognition
+- **Error Recovery** — Replanning on failures (configurable)
+- **Budgets** — Token, cost, duration, and iteration limits
+- **Cancellation** — Graceful interruption with cleanup
+- **Execution Traces** — Full audit trail of every turn
+
+### 2.2 Multi-Provider Router
+- **Smart Routing** — Cost, latency, capability, priority strategies
+- **Health Monitoring** — Continuous provider health checks
+- **Fallback** — Automatic failover on errors
+- **Usage Tracking** — Token counts, costs, per-agent/provider breakdown
+- **5 Providers** — OpenAI, Anthropic, Google, NVIDIA, OpenRouter
+
+### 2.3 Persistent Memory Engine
+- **Episodic Memory** — Time-ordered experiences with full context
+- **Semantic Memory** — Fact-based knowledge with vector search
+- **Namespaces** — Per-agent isolation (e.g., `luma_trading`)
+- **Summarization** — Conversation, episode, and fact compression
+- **Retention** — TTL-based cleanup with importance scoring
+- **Stores** — In-memory, file, SQLite, vector (FAISS/Chroma), hybrid
+
+### 2.4 Unified Tool & MCP Registry
+- **10 Built-in Tools** — read_file, write_file, list_files, run_command, http_get, http_post, json_parse, json_stringify, current_time, calculate
+- **Categories** — file, system, network, data, utility
+- **MCP Client** — stdio, SSE, HTTP transports
+- **MCP Auth** — Bearer token, API key, OAuth2, Certificate
+- **Health Monitoring** — Server health, tool availability
+- **Permissions** — Category-based, approval workflows
+
+### 2.5 Skills Engine
+- **Definitions** — Skill metadata, parameters, schemas
+- **Loader** — From manifests (skill.json) or Python decorators
+- **Installer** — Local paths, GitHub, marketplace URLs
+- **Validator** — Schema validation, dependency checks, sandboxing
+- **Marketplace** — Search, install, update skills
+- **Registry** — Execution with context, async support
+
+### 2.6 Background Task Manager
+- **Persistent Tasks** — Survive restarts with checkpointing
+- **Checkpointing** — Periodic state saves (file/SQLite)
+- **Resumption** — Multiple strategies (default, idempotent, compensating)
+- **Idempotency** — Duplicate prevention with keys
+- **History** — Event sourcing for audit and debugging
+- **CLI** — List, status, cancel commands
+
+### 2.7 Agent-to-Agent Communication
+- **Registry** — Agent discovery with capabilities
+- **Communicator** — Typed messages, priorities, routing
+- **Permissions** — Per-source/target delegation rules
+- **Loop Prevention** — Graph-based cycle detection
+- **Audit** — Full delegation trail with timestamps
+- **Delegation** — Task assignment with callbacks
+- **Workflows** — Multi-step orchestration with DAGs
 
 ---
 
@@ -241,6 +329,96 @@ Each agent gets its own complete JET ENGINE installation.
 
 ---
 
+## CLI Reference (v0.2.0)
+
+### Agent Commands
+```bash
+# Run agent with message (supports autonomous mode)
+jet agent run "Your task" --agent luma-trading --discover
+jet agent run "Autonomous task" --agent luma-trading --discover --autonomous --max-iterations 10 --max-cost 5.0
+
+# Show agent status
+jet agent status --discover
+jet agent status --agent luma-trading --discover
+```
+
+### Provider Commands
+```bash
+# List all providers (5 available classes)
+jet providers list
+
+# List models for a provider
+jet providers models openai
+
+# Health checks
+jet providers health
+
+# Usage and costs
+jet providers usage --agent luma-trading --hours 24
+```
+
+### Memory Commands
+```bash
+# Search memory
+jet memory search "query" --agent luma-trading --type episodic --limit 10
+
+# Summarize
+jet memory summarize --agent luma-trading --type conversation
+```
+
+### Tool Commands
+```bash
+# List all tools (10 built-in)
+jet tools list
+
+# Include MCP tools (when configured)
+jet tools list --mcp
+```
+
+### Skill Commands
+```bash
+# List skills
+jet skills list --category general
+
+# Install skill
+jet skills install ./my-skill --skill-id custom-skill
+
+# Enable skill
+jet skills enable skill-id --agent luma-trading
+```
+
+### MCP Commands
+```bash
+# List MCP servers
+jet mcp list
+
+# Connect to server
+jet mcp connect my-server http://localhost:8000 --transport http
+
+# Health check
+jet mcp health
+```
+
+### Task Commands
+```bash
+# List background tasks
+jet tasks list --agent luma-trading --state running
+
+# Show task status
+jet tasks status task-id
+
+# Cancel task
+jet tasks cancel task-id
+```
+
+### System Diagnostics
+```bash
+# Full system check
+jet doctor --discover
+```
+
+---
+
 ## Testing
 
 ```bash
@@ -268,6 +446,7 @@ python -m pytest tests/ --cov=jet_engine --cov-report=html
 - [MCP Guide](JET-ENGINE-MCP-GUIDE.md) — MCP server integration
 - [Security Report](JET-ENGINE-SECURITY-REPORT.md) — Threat model, controls, audit
 - [Cloning Guide](JET-ENGINE-CLONING-GUIDE.md) — Independent installation for four agents
+- [Phase 2 Integration Report](JET-ENGINE-PHASE-2-INTEGRATION-REPORT.md) — Complete verification results
 
 ---
 

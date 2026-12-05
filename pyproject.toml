@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jet-engine"
-version = "0.1.0"
+version = "0.2.0"
 description = "JET ENGINE - Standalone reusable AI agent engine for LUMA, INKLING, LEXI, MIDZERO"
 readme = "README.md"
 license = {text = "MIT"}

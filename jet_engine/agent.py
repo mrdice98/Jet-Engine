@@ -27,6 +27,12 @@ from .providers import (
     get_provider_registry,
 )
 from .telemetry import get_logger, trace_event
+from .runtime import (
+    AutonomousAgentLoop,
+    AutonomousLoopConfig,
+    AutonomousLoopResult,
+    CancellationToken,
+)
 
 
 @dataclass
@@ -332,6 +338,67 @@ class Agent:
         except Exception as e:
             trace_event("agent_stream_error", session_id=self.session.session_id, error=str(e))
             raise AgentRuntimeError(f"Agent streaming failed: {e}") from e
+
+    async def run_autonomous(
+        self,
+        task: str,
+        *,
+        config: Optional[AutonomousLoopConfig] = None,
+        max_iterations: Optional[int] = None,
+        stream: bool = False,
+        cancellation_token: Optional[CancellationToken] = None,
+    ) -> AutonomousLoopResult:
+        """Run the agent autonomously on a complex task.
+        
+        This method uses the AutonomousAgentLoop which provides:
+        - Task planning and decomposition
+        - Iterative reasoning with explicit phases
+        - Tool selection and execution
+        - Completion detection
+        - Error recovery and replanning
+        - Token, cost, iteration, and time budgets
+        - Cooperative cancellation
+        - Detailed execution traces
+        
+        Args:
+            task: The task description for the agent to accomplish
+            config: Optional autonomous loop configuration
+            max_iterations: Override max iterations
+            stream: Whether to stream responses
+            cancellation_token: Optional cancellation token
+            
+        Returns:
+            AutonomousLoopResult with execution details, trace, and final response
+        """
+        if not self._initialized:
+            await self.initialize()
+        
+        # Create autonomous loop
+        loop = AutonomousAgentLoop(
+            agent=self,
+            config=config,
+            cancellation_token=cancellation_token,
+        )
+        
+        trace_event("agent_autonomous_start", session_id=self.session.session_id, task=task)
+        
+        try:
+            result = await loop.run(task, max_iterations=max_iterations, stream=stream)
+            
+            trace_event("agent_autonomous_complete", 
+                       session_id=self.session.session_id,
+                       completed=result.completed,
+                       total_turns=len(result.turns),
+                       total_tokens=result.total_tokens)
+            
+            return result
+            
+        except Exception as e:
+            trace_event("agent_autonomous_error", session_id=self.session.session_id, error=str(e))
+            raise AgentRuntimeError(f"Autonomous execution failed: {e}") from e
+        
+        finally:
+            await loop.close()
 
     async def _switch_provider(self, provider_name: str) -> None:
         """Switch to a different provider."""

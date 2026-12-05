@@ -9,6 +9,7 @@ import asyncio
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 
 from ..agent import Agent, AgentResponse, AgentSession
@@ -62,6 +63,36 @@ class Orchestrator:
     def list_agents(self) -> list[str]:
         """List registered agent IDs."""
         return list(self._agents.keys())
+
+    async def discover_agents(self, agents_dir: Optional[str] = None) -> list[Agent]:
+        """Auto-discover and load agents from a directory.
+        
+        Args:
+            agents_dir: Path to agents directory. Defaults to ./agents relative to cwd.
+            
+        Returns:
+            List of loaded agents.
+        """
+        if agents_dir is None:
+            # Default to ./agents relative to current working directory
+            agents_dir = Path.cwd() / "agents"
+        else:
+            agents_dir = Path(agents_dir)
+        
+        loaded = []
+        if agents_dir.exists() and agents_dir.is_dir():
+            for agent_subdir in agents_dir.iterdir():
+                if agent_subdir.is_dir():
+                    config_path = agent_subdir / "config.yaml"
+                    if config_path.exists():
+                        try:
+                            agent = await self.create_agent_from_config(str(config_path))
+                            loaded.append(agent)
+                            trace_event("agent_auto_discovered", agent_id=agent.config.agent_id, path=str(config_path))
+                        except Exception as e:
+                            trace_event("agent_discovery_failed", path=str(config_path), error=str(e))
+        
+        return loaded
 
     async def create_agent(
         self,

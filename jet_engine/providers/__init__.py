@@ -28,6 +28,28 @@ from .models import (
     get_model_registry,
 )
 
+from .router import (
+    ProviderRouter,
+    RouterConfig,
+    RoutingStrategy,
+    RouteDecision,
+    create_provider_router,
+)
+
+from .health import (
+    ProviderHealthMonitor,
+    ProviderHealthState,
+    HealthCheckResult,
+    create_health_monitor,
+)
+
+from .usage import (
+    UsageTracker,
+    UsageRecord,
+    UsageSummary,
+    create_usage_tracker,
+)
+
 # Import built-in providers to register them
 from . import openai
 from . import anthropic
@@ -55,4 +77,17 @@ __all__ = [
     "ModelMetadata",
     "ModelMetadataRegistry",
     "get_model_registry",
+    "ProviderRouter",
+    "RouterConfig",
+    "RoutingStrategy",
+    "RouteDecision",
+    "create_provider_router",
+    "ProviderHealthMonitor",
+    "ProviderHealthState",
+    "HealthCheckResult",
+    "create_health_monitor",
+    "UsageTracker",
+    "UsageRecord",
+    "UsageSummary",
+    "create_usage_tracker",
 ]

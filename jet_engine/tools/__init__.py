@@ -10,6 +10,33 @@ from .executor import ToolExecutor, ToolResult, execute_tool
 from .dispatch import ToolDispatcher, dispatch_tool
 from .guardrails import ToolGuardrails, ToolPolicy, PolicyAction, create_default_guardrails
 
+# MCP integration
+from .mcp import (
+    MCPClient,
+    MCPServerInfo,
+    MCPTool,
+    MCPResource,
+    MCPPrompt,
+    MCPTransportType,
+    MCPTransport,
+    StdioTransport,
+    SSETransport,
+    HTTPTransport,
+    MCPAuth,
+    AuthConfig,
+    BearerTokenAuth,
+    APIKeyAuth,
+    OAuth2Auth,
+    CertificateAuth,
+    create_auth_from_config,
+    MCPRegistry,
+    MCPServerConfig,
+    create_mcp_registry,
+    MCPHealthMonitor,
+    MCPHealthState,
+    create_mcp_health_monitor,
+)
+
 # Import built-in tools to register them
 from . import builtin
 
@@ -28,4 +55,28 @@ __all__ = [
     "ToolPolicy",
     "PolicyAction",
     "create_default_guardrails",
+    # MCP
+    "MCPClient",
+    "MCPServerInfo",
+    "MCPTool",
+    "MCPResource",
+    "MCPPrompt",
+    "MCPTransportType",
+    "MCPTransport",
+    "StdioTransport",
+    "SSETransport",
+    "HTTPTransport",
+    "MCPAuth",
+    "AuthConfig",
+    "BearerTokenAuth",
+    "APIKeyAuth",
+    "OAuth2Auth",
+    "CertificateAuth",
+    "create_auth_from_config",
+    "MCPRegistry",
+    "MCPServerConfig",
+    "create_mcp_registry",
+    "MCPHealthMonitor",
+    "MCPHealthState",
+    "create_mcp_health_monitor",
 ]

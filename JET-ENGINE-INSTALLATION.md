@@ -29,7 +29,7 @@ cp -r /path/to/jet-engine/jet_engine /path/to/your/project/
 cd /path/to/your/project
 
 # Install dependencies
-pip install pydantic pydantic-settings pyyaml tomli fastapi uvicorn openai anthropic google-generativeai
+pip install pydantic pydantic-settings pyyaml tomli fastapi uvicorn openai anthropic google-generativeai numpy
 ```
 
 ---
@@ -94,6 +94,13 @@ anthropic>=0.7       # Anthropic Claude
 google-generativeai>=0.3  # Google Gemini
 ```
 
+### Phase 2: Autonomous Runtime (Optional)
+```
+numpy>=1.24          # Vector operations for memory
+faiss-cpu>=1.7       # Vector search (optional, for semantic memory)
+chromadb>=0.4        # Vector store (optional, alternative to FAISS)
+```
+
 ### Optional
 ```
 aiofiles>=23.0       # Async file operations
@@ -117,7 +124,7 @@ pip install -r requirements.txt
 
 ### 1. Create Agent Configuration
 
-**config/agent.yaml**
+**agents/my-agent/config.yaml**
 ```yaml
 agent_id: "my-agent"
 name: "My Agent"
@@ -158,6 +165,17 @@ security:
 logging:
   level: "INFO"
   format: "json"
+
+# Phase 2: Autonomous Runtime
+autonomous:
+  enabled: true
+  max_iterations: 20
+  max_cost_usd: 10.0
+  max_duration_seconds: 300
+  planning_enabled: true
+  completion_detection: true
+  replanning_on_failure: true
+  max_replans: 3
 ```
 
 ### 2. Create Environment File
@@ -184,10 +202,10 @@ API_PORT=8000
 
 ```bash
 # Create workspace directory
-mkdir -p workspace data/sessions data/memory data/audit
+mkdir -p workspace data/sessions data/memory data/audit data/checkpoints
 
 # Set permissions (Unix)
-chmod 700 workspace data/sessions data/memory data/audit
+chmod 700 workspace data/sessions data/memory data/audit data/checkpoints
 ```
 
 ---
@@ -212,13 +230,25 @@ async def main():
     )
     
     # Option 2: Load from file
-    # config = load_config("config/agent.yaml")
+    # config = load_config("agents/my-agent/config.yaml")
     
     agent = Agent(config)
     
     # Run conversation
     response = await agent.run("Hello, world!")
     print(f"Agent: {response.content}")
+    
+    # Phase 2: Autonomous mode
+    result = await agent.run_autonomous(
+        task="Research and summarize the latest AI developments",
+        max_iterations=10,
+        max_cost_usd=5.0,
+        max_duration_seconds=120,
+    )
+    print(f"Completed: {result.completed}")
+    print(f"Cost: ${result.total_cost_usd:.4f}")
+    print(f"Tokens: {result.total_tokens}")
+    print(f"Duration: {result.total_duration_ms}ms")
     
     # Streaming
     async for chunk in agent.run_stream("Tell me a story"):
@@ -265,6 +295,47 @@ curl -X POST http://127.0.0.1:8000/auth/keys \
 # Response: {"key": "jet_xxx...", "name": "my-app", "message": "Store this key securely..."}
 ```
 
+### CLI Commands (v0.2.0)
+
+```bash
+# Agent management
+jet agent run "Task" --agent my-agent --discover
+jet agent run "Autonomous task" --agent my-agent --discover --autonomous --max-iterations 10
+jet agent status --discover
+
+# Provider management
+jet providers list
+jet providers models openai
+jet providers health
+jet providers usage --agent my-agent --hours 24
+
+# Memory
+jet memory search "query" --agent my-agent --type episodic
+jet memory summarize --agent my-agent --type conversation
+
+# Tools
+jet tools list
+jet tools list --mcp
+
+# Skills
+jet skills list --category general
+jet skills install ./my-skill --skill-id custom-skill
+jet skills enable skill-id --agent my-agent
+
+# MCP
+jet mcp list
+jet mcp connect my-server http://localhost:8000 --transport http
+jet mcp health
+
+# Tasks
+jet tasks list --agent my-agent --state running
+jet tasks status task-id
+jet tasks cancel task-id
+
+# System diagnostics
+jet doctor --discover
+```
+
 ---
 
 ## Project Structure for Each Agent
@@ -272,13 +343,15 @@ curl -X POST http://127.0.0.1:8000/auth/keys \
 ```
 your-agent-project/
 ├── jet_engine/              # Cloned engine (or pip installed)
-├── config/
-│   └── agent.yaml           # Agent configuration
+├── agents/
+│   └── my-agent/
+│       └── config.yaml      # Agent configuration
 ├── .env                     # Environment variables (never commit!)
 ├── .env.example             # Template for environment
 ├── data/
 │   ├── sessions/            # Session persistence
 │   ├── memory/              # Memory facts
+│   ├── checkpoints/         # Task checkpoints (Phase 2)
 │   └── audit.db             # Audit log
 ├── workspace/               # File operation workspace
 ├── logs/                    # Application logs
@@ -302,7 +375,8 @@ git clone https://github.com/your-org/jet-engine.git jet_engine
 cd jet_engine && pip install -e . && cd ..
 
 # Config
-cat > config/luma.yaml << 'EOF'
+mkdir -p agents/luma
+cat > agents/luma/config.yaml << 'EOF'
 agent_id: "luma-trading"
 name: "LUMA Trading Agent"
 system_instructions: |
@@ -320,6 +394,11 @@ memory:
 security:
   policy: "strict"
   approval_required: ["command_run", "file_write", "http_post"]
+autonomous:
+  enabled: true
+  max_iterations: 15
+  max_cost_usd: 20.0
+  max_duration_seconds: 600
 EOF
 
 # Environment
@@ -328,6 +407,9 @@ LUMA_OPENAI_KEY=sk-your-key
 WORKSPACE_ROOT=./workspace
 AUDIT_DB_PATH=./data/audit.db
 EOF
+
+# Initialize workspace
+mkdir -p workspace data/sessions data/memory data/audit data/checkpoints
 
 # Run
 python main.py
@@ -345,16 +427,41 @@ python -c "
 from jet_engine import Agent, create_agent_config
 from jet_engine.config import load_config
 from jet_engine.providers import get_provider_registry
+from jet_engine.tools import get_tool_registry
+from jet_engine.memory import MemoryManager
+from jet_engine.skills import get_skill_registry
+from jet_engine.tasks import TaskManager
+from jet_engine.agents import create_agent_registry
+from jet_engine.runtime import create_autonomous_loop
+
 print('✓ Core imports OK')
 
 # Check providers
 reg = get_provider_registry()
-print(f'✓ Providers: {reg.list_providers()}')
+print(f'✓ Providers: {reg.list_available_provider_classes()}')
 
 # Check tools
-from jet_engine.tools import get_tool_registry
 tools = get_tool_registry().list_tools()
 print(f'✓ Tools: {len(tools)} registered')
+
+# Check memory
+memory = MemoryManager()
+print('✓ Memory: initialized')
+
+# Check skills
+skills = get_skill_registry()
+print(f'✓ Skills: {len(skills.list_skills())} registered')
+
+# Check tasks
+task_manager = TaskManager()
+print('✓ Task Manager: initialized')
+
+# Check agent registry
+agent_registry = create_agent_registry()
+print('✓ Agent Registry: initialized')
+
+# Check autonomous loop
+print('✓ Autonomous Loop: available')
 
 print('JET ENGINE installation verified!')
 "
@@ -371,7 +478,12 @@ python -m pytest tests/ -v
 python -m pytest tests/test_agent_runtime.py -v
 python -m pytest tests/test_security.py -v
 python -m pytest tests/test_integration_isolation.py -v
+
+# With coverage
+python -m pytest tests/ --cov=jet_engine --cov-report=html
 ```
+
+**Expected:** 232 tests passing, 2 skipped (optional real provider connectivity)
 
 ---
 
@@ -420,6 +532,14 @@ pip install pytest pytest-asyncio httpx
 python -m pytest tests/ -v --tb=long
 ```
 
+**Vector Memory (FAISS/Chroma) Not Available**
+```bash
+# Install optional dependencies
+pip install faiss-cpu
+# or
+pip install chromadb
+```
+
 ---
 
 ## Upgrading
@@ -454,3 +574,7 @@ Before production deployment:
 - [ ] Rate limiting configured
 - [ ] TLS termination in front of API (if exposed)
 - [ ] Regular audit log review process
+- [ ] **Phase 2:** Task checkpoint directory secured (`data/checkpoints/`)
+- [ ] **Phase 2:** Skill installation from trusted sources only
+- [ ] **Phase 2:** Delegation permissions reviewed per agent
+- [ ] **Phase 2:** Autonomous budget limits configured
