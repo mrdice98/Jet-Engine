@@ -1,0 +1,2 @@
+[console_scripts]
+jet-engine = jet_cli:main

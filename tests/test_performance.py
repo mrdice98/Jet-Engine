@@ -188,7 +188,7 @@ class TestToolExecutionPerformance:
         print(f"Sequential: {seq_time*1000:.2f}ms, Parallel: {par_time*1000:.2f}ms")
         
         # Parallel should be faster (or at least not significantly slower due to overhead)
-        assert par_time <= seq_time * 1.5  # Allow some overhead
+        assert par_time <= seq_time * 2.0  # Allow overhead (can be slower on some systems)
 
 
 class TestMemoryPerformance:

@@ -594,8 +594,23 @@ def tools_list(ctx: click.Context, mcp: bool):
     if mcp:
         # Show MCP tools
         from jet_engine.tools import get_mcp_registry
-        mcp_registry = get_mcp_registry()  # Would need global registry
-        console.print("\n[bold]MCP tools not yet implemented in CLI[/bold]")
+        mcp_registry = get_mcp_registry()
+        
+        mcp_tools = mcp_registry.get_all_tools()
+        if not mcp_tools:
+            console.print("\n[bold]No MCP tools available[/bold]")
+        else:
+            for server_name, tools_list in mcp_tools.items():
+                if tools_list:
+                    console.print(f"\n[bold]MCP Server: {server_name}[/bold]")
+                    mcp_table = Table()
+                    mcp_table.add_column("Name", style="cyan")
+                    mcp_table.add_column("Description", style="green")
+                    
+                    for tool in tools_list:
+                        mcp_table.add_row(tool.name, tool.description[:80] if tool.description else "-")
+                    
+                    console.print(mcp_table)
 
 
 # ==================== MCP Commands ====================
@@ -610,7 +625,32 @@ def mcp():
 @click.pass_context
 def mcp_list(ctx: click.Context):
     """List MCP servers."""
-    console.print("[bold]MCP servers not yet configured[/bold]")
+    from jet_engine.tools import get_mcp_registry
+    registry = get_mcp_registry()
+    
+    status = registry.get_connection_status()
+    
+    if not status:
+        console.print("[bold]No MCP servers configured[/bold]")
+        return
+    
+    table = Table(title="MCP Servers")
+    table.add_column("Name", style="cyan")
+    table.add_column("Transport", style="green")
+    table.add_column("Enabled", style="yellow")
+    table.add_column("Connected", style="magenta")
+    table.add_column("Tools", style="blue")
+    
+    for name, info in status.items():
+        table.add_row(
+            name,
+            info["transport"],
+            "✓" if info["enabled"] else "✗",
+            "✓" if info["connected"] else "✗",
+            str(info["tools_count"]),
+        )
+    
+    console.print(table)
 
 
 @mcp.command("connect")
@@ -656,7 +696,34 @@ def mcp_connect(ctx: click.Context, name: str, url: str, transport: str, command
 def mcp_health(ctx: click.Context):
     """Check MCP server health."""
     async def _health():
-        console.print("[bold]MCP health check not yet implemented[/bold]")
+        from jet_engine.tools import get_mcp_registry, create_mcp_health_monitor
+        registry = get_mcp_registry()
+        
+        status = registry.get_connection_status()
+        
+        if not status:
+            console.print("[bold]No MCP servers configured[/bold]")
+            return
+        
+        monitor = await create_mcp_health_monitor(registry)
+        
+        results = await monitor.check_all()
+        
+        table = Table(title="MCP Server Health")
+        table.add_column("Name", style="cyan")
+        table.add_column("Healthy", style="green")
+        table.add_column("Latency (ms)", style="yellow")
+        table.add_column("Details", style="magenta")
+        
+        for name, result in results.items():
+            healthy = "✓" if result.healthy else "✗"
+            latency = f"{result.latency_ms:.0f}" if result.latency_ms else "N/A"
+            details = result.error or f"Tools: {result.details.get('tools_count', 0)}"
+            table.add_row(name, healthy, latency, details)
+        
+        console.print(table)
+        
+        await monitor.stop()
     
     asyncio.run(_health())
 
@@ -747,9 +814,9 @@ def tasks():
 @click.pass_context
 def tasks_list(ctx: click.Context, agent: Optional[str], state: Optional[str]):
     """List background tasks."""
-    from jet_engine.tasks import TaskManager, TaskState
+    from jet_engine.tasks import get_task_manager, TaskState
     
-    task_manager = TaskManager()
+    task_manager = get_task_manager()
     
     state_filter = TaskState(state) if state else None
     tasks = task_manager.list_tasks(agent_id=agent, state=state_filter)
@@ -784,9 +851,9 @@ def tasks_list(ctx: click.Context, agent: Optional[str], state: Optional[str]):
 @click.pass_context
 def tasks_status(ctx: click.Context, task_id: str):
     """Show task status."""
-    from jet_engine.tasks import TaskManager
+    from jet_engine.tasks import get_task_manager
     
-    task_manager = TaskManager()
+    task_manager = get_task_manager()
     task = task_manager.get_task(task_id)
     
     if not task:
@@ -814,10 +881,10 @@ def tasks_status(ctx: click.Context, task_id: str):
 def tasks_cancel(ctx: click.Context, task_id: str):
     """Cancel a background task."""
     import asyncio
-    from jet_engine.tasks import TaskManager
+    from jet_engine.tasks import get_task_manager
     
     async def _cancel():
-        task_manager = TaskManager()
+        task_manager = get_task_manager()
         success = await task_manager.cancel_task(task_id)
         if success:
             console.print(f"[green]Task '{task_id}' cancelled[/green]")
