@@ -6,9 +6,9 @@ Handles individual turns in a conversation.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from ..agent import ChatMessage
 from ..providers import ToolDefinition
@@ -34,29 +34,29 @@ class Turn:
     turn_id: str
     turn_number: int
     phase: TurnPhase = TurnPhase.INIT
-    user_message: Optional[ChatMessage] = None
-    assistant_message: Optional[ChatMessage] = None
+    user_message: ChatMessage | None = None
+    assistant_message: ChatMessage | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     tool_results: list[dict[str, Any]] = field(default_factory=list)
-    provider_request: Optional[dict[str, Any]] = None
-    provider_response: Optional[dict[str, Any]] = None
-    error: Optional[str] = None
+    provider_request: dict[str, Any] | None = None
+    provider_response: dict[str, Any] | None = None
+    error: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
-    started_at: datetime = field(default_factory=datetime.utcnow)
-    completed_at: Optional[datetime] = None
+    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    completed_at: datetime | None = None
 
     def complete(self) -> None:
         """Mark turn as complete."""
         self.phase = TurnPhase.COMPLETE
-        self.completed_at = datetime.utcnow()
+        self.completed_at = datetime.now(UTC)
 
     def fail(self, error: str) -> None:
         """Mark turn as failed."""
         self.phase = TurnPhase.ERROR
         self.error = error
-        self.completed_at = datetime.utcnow()
+        self.completed_at = datetime.now(UTC)
 
-    def duration_ms(self) -> Optional[float]:
+    def duration_ms(self) -> float | None:
         """Get turn duration in milliseconds."""
         if self.completed_at:
             return (self.completed_at - self.started_at).total_seconds() * 1000
@@ -74,7 +74,7 @@ class TurnContext:
     model: str
     tools: list[ToolDefinition] = field(default_factory=list)
     temperature: float = 0.7
-    max_tokens: Optional[int] = None
+    max_tokens: int | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -83,7 +83,7 @@ class TurnManager:
 
     def __init__(self):
         self._turns: dict[str, Turn] = {}
-        self._current_turn: Optional[Turn] = None
+        self._current_turn: Turn | None = None
 
     def create_turn(self, turn_number: int, session_id: str, agent_id: str) -> Turn:
         """Create a new turn."""
@@ -95,15 +95,15 @@ class TurnManager:
         self._current_turn = turn
         return turn
 
-    def get_turn(self, turn_id: str) -> Optional[Turn]:
+    def get_turn(self, turn_id: str) -> Turn | None:
         """Get a turn by ID."""
         return self._turns.get(turn_id)
 
-    def get_current_turn(self) -> Optional[Turn]:
+    def get_current_turn(self) -> Turn | None:
         """Get the current turn."""
         return self._current_turn
 
-    def list_turns(self, session_id: Optional[str] = None) -> list[Turn]:
+    def list_turns(self, session_id: str | None = None) -> list[Turn]:
         """List all turns, optionally filtered by session."""
         turns = list(self._turns.values())
         if session_id:
@@ -119,7 +119,7 @@ class TurnManager:
 # Turn processing utilities
 def build_provider_messages(
     messages: list[ChatMessage],
-    system_instructions: Optional[str] = None,
+    system_instructions: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build provider-compatible message format."""
     provider_messages = []
@@ -129,7 +129,7 @@ def build_provider_messages(
 
     for msg in messages:
         provider_msg = {"role": msg.role, "content": msg.content}
-        
+
         if msg.name:
             provider_msg["name"] = msg.name
         if msg.tool_call_id:
@@ -151,7 +151,7 @@ def format_tool_result(
     tool_call_id: str,
     name: str,
     content: str,
-    error: Optional[str] = None,
+    error: str | None = None,
 ) -> dict[str, Any]:
     """Format a tool result for the provider."""
     result = {

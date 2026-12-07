@@ -8,10 +8,10 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from ..telemetry import trace_event, trace_span
-from .registry import ToolRegistry, ToolDefinition
+from .registry import ToolRegistry
 
 
 @dataclass
@@ -22,7 +22,7 @@ class ToolResult:
     name: str
     success: bool
     result: Any = None
-    error: Optional[str] = None
+    error: str | None = None
     duration_ms: float = 0
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -42,7 +42,7 @@ class ToolExecutor:
 
     def __init__(
         self,
-        registry: Optional[ToolRegistry] = None,
+        registry: ToolRegistry | None = None,
         default_timeout: float = 30.0,
     ):
         self.registry = registry
@@ -52,7 +52,7 @@ class ToolExecutor:
     async def execute(
         self,
         tool_call: dict[str, Any],
-        timeout: Optional[float] = None,
+        timeout: float | None = None,
         **context,
     ) -> ToolResult:
         """Execute a single tool call."""
@@ -138,7 +138,7 @@ class ToolExecutor:
                         duration_ms=duration_ms,
                     )
 
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     duration_ms = (time.time() - start_time) * 1000
                     error = f"Tool '{name}' timed out after {timeout}s"
                     trace_event("tool.execute.timeout", tool_name=name, tool_call_id=tool_call_id)
@@ -173,7 +173,7 @@ class ToolExecutor:
     async def execute_parallel(
         self,
         tool_calls: list[dict[str, Any]],
-        timeout: Optional[float] = None,
+        timeout: float | None = None,
         **context,
     ) -> list[ToolResult]:
         """Execute multiple tools in parallel."""
@@ -205,7 +205,7 @@ class ToolExecutor:
     async def execute_sequential(
         self,
         tool_calls: list[dict[str, Any]],
-        timeout: Optional[float] = None,
+        timeout: float | None = None,
         stop_on_error: bool = False,
         **context,
     ) -> list[ToolResult]:
@@ -232,7 +232,7 @@ class ToolExecutor:
 
 async def execute_tool(
     tool_call: dict[str, Any],
-    registry: Optional[ToolRegistry] = None,
+    registry: ToolRegistry | None = None,
     timeout: float = 30.0,
     **context,
 ) -> ToolResult:

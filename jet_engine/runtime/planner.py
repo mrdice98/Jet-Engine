@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ..agent import Agent
@@ -27,20 +27,20 @@ class StepStatus(Enum):
 @dataclass
 class PlanStep:
     """A single step in an execution plan."""
-    
+
     step_id: str
     description: str
     expected_outcome: str
     required_tools: list[str] = field(default_factory=list)
     dependencies: list[str] = field(default_factory=list)  # step_ids
     status: StepStatus = StepStatus.PENDING
-    assigned_agent: Optional[str] = None
+    assigned_agent: str | None = None
     turn_results: list[Any] = field(default_factory=list)
-    error: Optional[str] = None
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    error: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
-    
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "step_id": self.step_id,
@@ -55,10 +55,10 @@ class PlanStep:
             "completed_at": self.completed_at.isoformat() if self.completed_at else None,
             "metadata": self.metadata,
         }
-    
+
     def add_turn_result(self, result: Any) -> None:
         self.turn_results.append(result)
-    
+
     def can_start(self, completed_steps: set[str]) -> bool:
         """Check if all dependencies are completed."""
         return all(dep in completed_steps for dep in self.dependencies)
@@ -67,42 +67,42 @@ class PlanStep:
 @dataclass
 class Plan:
     """Execution plan composed of steps."""
-    
+
     plan_id: str
     task: str
     steps: list[PlanStep] = field(default_factory=list)
     created_at: datetime = field(default_factory=datetime.now)
     updated_at: datetime = field(default_factory=datetime.now)
     metadata: dict[str, Any] = field(default_factory=dict)
-    
+
     def add_step(self, step: PlanStep) -> None:
         self.steps.append(step)
         self.updated_at = datetime.now()
-    
-    def get_step(self, step_id: str) -> Optional[PlanStep]:
+
+    def get_step(self, step_id: str) -> PlanStep | None:
         for step in self.steps:
             if step.step_id == step_id:
                 return step
         return None
-    
-    def get_next_pending_step(self) -> Optional[PlanStep]:
+
+    def get_next_pending_step(self) -> PlanStep | None:
         """Get the next step that can be executed."""
         completed = {s.step_id for s in self.steps if s.status == StepStatus.COMPLETED}
-        
+
         for step in self.steps:
             if step.status == StepStatus.PENDING and step.can_start(completed):
                 return step
         return None
-    
+
     def get_completed_steps(self) -> list[PlanStep]:
         return [s for s in self.steps if s.status == StepStatus.COMPLETED]
-    
+
     def get_failed_steps(self) -> list[PlanStep]:
         return [s for s in self.steps if s.status == StepStatus.FAILED]
-    
+
     def is_complete(self) -> bool:
         return all(s.status in (StepStatus.COMPLETED, StepStatus.SKIPPED) for s in self.steps)
-    
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "plan_id": self.plan_id,
@@ -117,22 +117,22 @@ class Plan:
 
 class TaskPlanner:
     """Plans tasks by decomposing them into executable steps."""
-    
-    def __init__(self, agent: "Agent"):
+
+    def __init__(self, agent: Agent):
         self.agent = agent
         self._logger = agent._logger
-    
-    async def create_plan(self, task: str, context: Optional[dict[str, Any]] = None) -> Plan:
+
+    async def create_plan(self, task: str, context: dict[str, Any] | None = None) -> Plan:
         """Create an execution plan for a task."""
         with trace_span("create_plan"):
             plan = Plan(
                 plan_id=str(uuid.uuid4()),
                 task=task,
             )
-            
+
             # Use LLM to decompose task into steps
             steps = await self._decompose_task(task, context)
-            
+
             for i, step_data in enumerate(steps):
                 step = PlanStep(
                     step_id=str(uuid.uuid4()),
@@ -143,10 +143,10 @@ class TaskPlanner:
                     metadata=step_data.get("metadata", {}),
                 )
                 plan.add_step(step)
-            
+
             self._logger.info(f"Created plan {plan.plan_id} with {len(plan.steps)} steps")
             return plan
-    
+
     async def replan(
         self,
         original_plan: Plan,
@@ -157,7 +157,7 @@ class TaskPlanner:
         with trace_span("replan"):
             # Get context from completed steps
             completed_context = self._summarize_completed(completed_steps)
-            
+
             # Create new task description incorporating error and progress
             remaining_task = f"""
 Original task: {original_plan.task}
@@ -168,21 +168,21 @@ Progress so far: {completed_context}
 
 Create a new plan to complete the remaining work, avoiding the error.
 """
-            
+
             new_plan = await self.create_plan(remaining_task.strip())
             new_plan.metadata["replan_of"] = original_plan.plan_id
             new_plan.metadata["error"] = error
             return new_plan
-    
+
     async def _decompose_task(
         self,
         task: str,
-        context: Optional[dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """Decompose task into steps using LLM."""
         # Build planning prompt
         tools_available = self._get_available_tools()
-        
+
         prompt = f"""You are a task planner. Decompose the following task into executable steps.
 
 Task: {task}
@@ -217,11 +217,11 @@ Example:
 ]
 
 Return ONLY the JSON array, no additional text."""
-        
+
         # Use agent's provider to generate plan
         try:
             from ..providers import ChatCompletionRequest, ChatMessage
-            
+
             request = ChatCompletionRequest(
                 model=self.agent.config.default_model,
                 messages=[
@@ -231,17 +231,17 @@ Return ONLY the JSON array, no additional text."""
                 temperature=0.3,
                 max_tokens=2000,
             )
-            
+
             completion = await self.agent.provider.chat_completion(request)
-            
+
             if completion.choices:
                 content = completion.choices[0].get("message", {}).get("content", "[]")
                 steps = json.loads(content)
                 return steps if isinstance(steps, list) else []
-            
+
         except Exception as e:
             self._logger.warning(f"LLM planning failed, using fallback: {e}")
-        
+
         # Fallback: simple single-step plan
         return [{
             "description": task,
@@ -250,18 +250,18 @@ Return ONLY the JSON array, no additional text."""
             "dependencies": [],
             "metadata": {"fallback": True},
         }]
-    
+
     def _get_available_tools(self) -> list[dict[str, Any]]:
         """Get list of available tools for planning."""
         if hasattr(self.agent, 'tool_registry') and self.agent.tool_registry:
             return self.agent.tool_registry.get_tool_definitions()
         return []
-    
+
     def _summarize_completed(self, completed_steps: list[PlanStep]) -> str:
         """Summarize completed steps for replanning context."""
         if not completed_steps:
             return "No steps completed yet."
-        
+
         summary = []
         for step in completed_steps:
             summary.append(f"- {step.description}: {step.expected_outcome}")

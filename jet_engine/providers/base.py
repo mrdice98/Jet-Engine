@@ -6,9 +6,10 @@ Defines the unified interface for all LLM providers.
 from __future__ import annotations
 
 import abc
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Optional
 from enum import Enum
+from typing import Any
 
 
 class ProviderCapability(Enum):
@@ -38,8 +39,8 @@ class ModelInfo:
     supports_tools: bool = False
     supports_vision: bool = False
     supports_reasoning: bool = False
-    pricing_input_per_million: Optional[float] = None
-    pricing_output_per_million: Optional[float] = None
+    pricing_input_per_million: float | None = None
+    pricing_output_per_million: float | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -48,11 +49,11 @@ class ChatMessage:
     """A chat message in the conversation."""
 
     role: str  # system, user, assistant, tool
-    content: Optional[str] = None
-    name: Optional[str] = None
-    tool_calls: Optional[list[dict[str, Any]]] = None
-    tool_call_id: Optional[str] = None
-    images: Optional[list[dict[str, Any]]] = None
+    content: str | None = None
+    name: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+    tool_call_id: str | None = None
+    images: list[dict[str, Any]] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -72,16 +73,16 @@ class ChatCompletionRequest:
 
     model: str
     messages: list[ChatMessage]
-    tools: Optional[list[ToolDefinition]] = None
-    tool_choice: Optional[str | dict[str, Any]] = None
+    tools: list[ToolDefinition] | None = None
+    tool_choice: str | dict[str, Any] | None = None
     temperature: float = 0.7
     top_p: float = 1.0
-    max_tokens: Optional[int] = None
+    max_tokens: int | None = None
     stream: bool = False
-    stop: Optional[list[str]] = None
+    stop: list[str] | None = None
     presence_penalty: float = 0.0
     frequency_penalty: float = 0.0
-    response_format: Optional[dict[str, Any]] = None
+    response_format: dict[str, Any] | None = None
     extra_params: dict[str, Any] = field(default_factory=dict)
 
 
@@ -92,7 +93,7 @@ class ChatCompletionResponse:
     id: str
     model: str
     choices: list[dict[str, Any]]
-    usage: Optional[dict[str, int]] = None
+    usage: dict[str, int] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -103,7 +104,7 @@ class ChatCompletionChunk:
     id: str
     model: str
     choices: list[dict[str, Any]]
-    usage: Optional[dict[str, int]] = None
+    usage: dict[str, int] | None = None
 
 
 class BaseProvider(abc.ABC):
@@ -112,13 +113,13 @@ class BaseProvider(abc.ABC):
     def __init__(
         self,
         name: str,
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
-        organization: Optional[str] = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        organization: str | None = None,
         timeout: float = 60.0,
         max_retries: int = 3,
-        extra_headers: Optional[dict[str, str]] = None,
-        extra_params: Optional[dict[str, Any]] = None,
+        extra_headers: dict[str, str] | None = None,
+        extra_params: dict[str, Any] | None = None,
     ):
         self.name = name
         self.api_key = api_key
@@ -156,7 +157,7 @@ class BaseProvider(abc.ABC):
         """List available models from the provider."""
         pass
 
-    async def get_model(self, model_id: str) -> Optional[ModelInfo]:
+    async def get_model(self, model_id: str) -> ModelInfo | None:
         """Get model information by ID."""
         models = await self.list_models()
         for model in models:
@@ -211,12 +212,12 @@ class ProviderRegistry:
         """Register a provider instance."""
         self._providers[provider.name.lower()] = provider
 
-    def get_provider(self, name: str) -> Optional[BaseProvider]:
+    def get_provider(self, name: str) -> BaseProvider | None:
         """Get a provider by name."""
         return self._providers.get(name.lower())
 
     def get_or_create_provider(
-        self, name: str, config: Optional[dict[str, Any]] = None
+        self, name: str, config: dict[str, Any] | None = None
     ) -> BaseProvider:
         """Get existing provider or create new one from config."""
         name_lower = name.lower()
@@ -256,7 +257,7 @@ class ProviderRegistry:
 
 
 # Global provider registry instance
-_provider_registry: Optional[ProviderRegistry] = None
+_provider_registry: ProviderRegistry | None = None
 
 
 def get_provider_registry() -> ProviderRegistry:

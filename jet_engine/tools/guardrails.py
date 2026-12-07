@@ -5,9 +5,10 @@ Provides security policies and validation for tool execution.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Optional
+from typing import Any
 
 from ..telemetry import trace_event
 
@@ -99,7 +100,7 @@ class ToolGuardrails:
         tool_name: str,
         category: str,
         arguments: dict[str, Any],
-    ) -> tuple[PolicyAction, Optional[str]]:
+    ) -> tuple[PolicyAction, str | None]:
         """Check if tool execution is allowed."""
         for policy in self._policies:
             action = policy.evaluate(tool_name, category, arguments)
@@ -119,8 +120,8 @@ class ToolGuardrails:
         tool_name: str,
         category: str,
         arguments: dict[str, Any],
-        approval_callback: Optional[Callable] = None,
-    ) -> tuple[bool, Optional[str]]:
+        approval_callback: Callable | None = None,
+    ) -> tuple[bool, str | None]:
         """Enforce guardrails, optionally requesting approval."""
         action, policy_name = self.check_tool(tool_name, category, arguments)
 

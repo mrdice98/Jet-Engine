@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class DelegationStatus(Enum):
@@ -26,11 +26,11 @@ class DelegationTask:
     action: str
     payload: dict[str, Any]
     status: DelegationStatus = DelegationStatus.PENDING
-    result: Optional[Any] = None
-    error: Optional[str] = None
+    result: Any | None = None
+    error: str | None = None
     created_at: datetime = field(default_factory=datetime.utcnow)
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -43,7 +43,7 @@ class WorkflowStep:
     action: str
     payload: dict[str, Any]
     dependencies: list[str] = field(default_factory=list)  # Step IDs that must complete first
-    condition: Optional[str] = None  # Optional condition for execution
+    condition: str | None = None  # Optional condition for execution
     timeout_seconds: int = 300
 
 
@@ -60,20 +60,20 @@ class Workflow:
 
 class DelegationManager:
     """Manages delegation tasks and workflows."""
-    
+
     def __init__(self, agent_registry, communicator):
         self.agent_registry = agent_registry
         self.communicator = communicator
         self._tasks: dict[str, DelegationTask] = {}
         self._workflows: dict[str, Workflow] = {}
-    
+
     async def delegate(
         self,
         from_agent: str,
         to_agent: str,
         action: str,
         payload: dict[str, Any],
-        metadata: Optional[dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> DelegationTask:
         """Delegate a task to another agent."""
         import uuid
@@ -87,16 +87,16 @@ class DelegationManager:
         )
         self._tasks[task.task_id] = task
         return task
-    
-    def get_task(self, task_id: str) -> Optional[DelegationTask]:
+
+    def get_task(self, task_id: str) -> DelegationTask | None:
         """Get a delegation task by ID."""
         return self._tasks.get(task_id)
-    
+
     def list_tasks(
         self,
-        from_agent: Optional[str] = None,
-        to_agent: Optional[str] = None,
-        status: Optional[DelegationStatus] = None,
+        from_agent: str | None = None,
+        to_agent: str | None = None,
+        status: DelegationStatus | None = None,
     ) -> list[DelegationTask]:
         """List delegation tasks with optional filters."""
         tasks = list(self._tasks.values())
@@ -111,11 +111,11 @@ class DelegationManager:
 
 class WorkflowExecutor:
     """Executes multi-agent workflows."""
-    
+
     def __init__(self, delegation_manager: DelegationManager):
         self.delegation_manager = delegation_manager
         self._running_workflows: dict[str, dict] = {}
-    
+
     async def execute_workflow(self, workflow: Workflow, initial_payload: dict[str, Any]) -> dict[str, Any]:
         """Execute a workflow."""
         # This is a placeholder implementation
@@ -129,7 +129,7 @@ class WorkflowExecutor:
             )
             results[step.step_id] = task
         return results
-    
-    def get_workflow_status(self, workflow_id: str) -> Optional[dict]:
+
+    def get_workflow_status(self, workflow_id: str) -> dict | None:
         """Get the status of a running workflow."""
         return self._running_workflows.get(workflow_id)

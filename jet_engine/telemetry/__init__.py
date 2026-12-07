@@ -8,14 +8,13 @@ import sys
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Optional
 from pathlib import Path
-
+from typing import Any, Optional
 
 # Context variables for request tracing
-_trace_id: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
-_session_id: ContextVar[Optional[str]] = ContextVar("session_id", default=None)
-_agent_id: ContextVar[Optional[str]] = ContextVar("agent_id", default=None)
+_trace_id: ContextVar[str | None] = ContextVar("trace_id", default=None)
+_session_id: ContextVar[str | None] = ContextVar("session_id", default=None)
+_agent_id: ContextVar[str | None] = ContextVar("agent_id", default=None)
 
 
 @dataclass
@@ -26,9 +25,9 @@ class LogRecord:
     level: str
     logger: str
     message: str
-    trace_id: Optional[str] = None
-    session_id: Optional[str] = None
-    agent_id: Optional[str] = None
+    trace_id: str | None = None
+    session_id: str | None = None
+    agent_id: str | None = None
     fields: dict[str, Any] = field(default_factory=dict)
 
 
@@ -85,7 +84,7 @@ def setup_logging(
     level: str = "INFO",
     format: str = "text",
     output: str = "stdout",
-    file_path: Optional[str] = None,
+    file_path: str | None = None,
     max_file_size_mb: int = 100,
     backup_count: int = 5,
     redact_secrets: bool = True,
@@ -144,9 +143,9 @@ def get_logger(name: str) -> logging.Logger:
 
 
 def set_trace_context(
-    trace_id: Optional[str] = None,
-    session_id: Optional[str] = None,
-    agent_id: Optional[str] = None,
+    trace_id: str | None = None,
+    session_id: str | None = None,
+    agent_id: str | None = None,
 ) -> None:
     """Set tracing context for current execution."""
     if trace_id is not None:
@@ -157,7 +156,7 @@ def set_trace_context(
         _agent_id.set(agent_id)
 
 
-def get_trace_context() -> dict[str, Optional[str]]:
+def get_trace_context() -> dict[str, str | None]:
     """Get current tracing context."""
     return {
         "trace_id": _trace_id.get(),
@@ -182,7 +181,7 @@ class _TraceSpan:
 
     def __init__(self, name: str):
         self.name = name
-        self.start_time: Optional[float] = None
+        self.start_time: float | None = None
         self.trace_id = _trace_id.get()
 
     def __enter__(self):

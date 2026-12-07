@@ -10,7 +10,7 @@ import os
 import sqlite3
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -38,7 +38,7 @@ class PersistenceBackend(ABC):
         pass
 
     @abstractmethod
-    async def load(self, key: str, collection: str = "default") -> Optional[Any]:
+    async def load(self, key: str, collection: str = "default") -> Any | None:
         pass
 
     @abstractmethod
@@ -59,7 +59,7 @@ class SQLiteBackend(PersistenceBackend):
 
     def __init__(self, path: str):
         self.path = path
-        self._conn: Optional[sqlite3.Connection] = None
+        self._conn: sqlite3.Connection | None = None
 
     async def initialize(self) -> None:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -84,11 +84,11 @@ class SQLiteBackend(PersistenceBackend):
         value_json = json.dumps(value, default=str)
         self._conn.execute(
             "INSERT OR REPLACE INTO kv_store (collection, key, value, updated_at) VALUES (?, ?, ?, ?)",
-            (collection, key, value_json, datetime.utcnow().isoformat()),
+            (collection, key, value_json, datetime.now(UTC).isoformat()),
         )
         self._conn.commit()
 
-    async def load(self, key: str, collection: str = "default") -> Optional[Any]:
+    async def load(self, key: str, collection: str = "default") -> Any | None:
         if not self._conn:
             await self.initialize()
         cursor = self._conn.execute(
@@ -151,11 +151,11 @@ class FileBackend(PersistenceBackend):
         with open(path, "w") as f:
             json.dump(value, f, default=str)
 
-    async def load(self, key: str, collection: str = "default") -> Optional[Any]:
+    async def load(self, key: str, collection: str = "default") -> Any | None:
         path = self._file_path(collection, key)
         if not path.exists():
             return None
-        with open(path, "r") as f:
+        with open(path) as f:
             return json.load(f)
 
     async def delete(self, key: str, collection: str = "default") -> bool:
@@ -191,7 +191,7 @@ class MemoryBackend(PersistenceBackend):
             self._data[collection] = {}
         self._data[collection][key] = value
 
-    async def load(self, key: str, collection: str = "default") -> Optional[Any]:
+    async def load(self, key: str, collection: str = "default") -> Any | None:
         return self._data.get(collection, {}).get(key)
 
     async def delete(self, key: str, collection: str = "default") -> bool:
@@ -213,9 +213,9 @@ class MemoryBackend(PersistenceBackend):
 class PersistenceManager:
     """Manages persistence operations."""
 
-    def __init__(self, config: Optional[PersistenceConfig] = None):
+    def __init__(self, config: PersistenceConfig | None = None):
         self.config = config or PersistenceConfig()
-        self._backend: Optional[PersistenceBackend] = None
+        self._backend: PersistenceBackend | None = None
 
     async def initialize(self) -> None:
         """Initialize the persistence backend."""
@@ -237,7 +237,7 @@ class PersistenceManager:
             await self.initialize()
         await self._backend.save(key, value, collection)
 
-    async def load(self, key: str, collection: str = "default") -> Optional[Any]:
+    async def load(self, key: str, collection: str = "default") -> Any | None:
         """Load a value."""
         if not self._backend:
             await self.initialize()
@@ -266,7 +266,7 @@ class PersistenceManager:
         """Save agent state."""
         await self.save(f"agent:{agent_id}", state, "agents")
 
-    async def load_agent_state(self, agent_id: str) -> Optional[dict[str, Any]]:
+    async def load_agent_state(self, agent_id: str) -> dict[str, Any] | None:
         """Load agent state."""
         return await self.load(f"agent:{agent_id}", "agents")
 
@@ -274,7 +274,7 @@ class PersistenceManager:
         """Save session data."""
         await self.save(f"session:{session_id}", session_data, "sessions")
 
-    async def load_session(self, session_id: str) -> Optional[dict[str, Any]]:
+    async def load_session(self, session_id: str) -> dict[str, Any] | None:
         """Load session data."""
         return await self.load(f"session:{session_id}", "sessions")
 
@@ -282,7 +282,7 @@ class PersistenceManager:
         """Save configuration."""
         await self.save(f"config:{config_id}", config, "configs")
 
-    async def load_config(self, config_id: str) -> Optional[dict[str, Any]]:
+    async def load_config(self, config_id: str) -> dict[str, Any] | None:
         """Load configuration."""
         return await self.load(f"config:{config_id}", "configs")
 

@@ -5,21 +5,20 @@ High-level orchestration of agent execution, coordinating providers, tools, cont
 
 from __future__ import annotations
 
-import asyncio
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncIterator, Optional
+from typing import Any
 
 from ..agent import Agent, AgentResponse, AgentSession
-from ..config import AgentConfig, OrchestratorConfig
+from ..config import OrchestratorConfig
 from ..core import ConversationLoop, LoopConfig, LoopResult
-from ..core.context import ContextManager, ContextCompressor
-from ..core.session import SessionManager, SessionStore, InMemorySessionStore, SessionState
+from ..core.context import ContextCompressor, ContextManager
+from ..core.session import InMemorySessionStore, SessionManager, SessionStore
 from ..core.turn import TurnManager
 from ..providers import ProviderRegistry, get_provider_registry
-from ..telemetry import trace_event, trace_span
+from ..telemetry import trace_event
 
 
 @dataclass
@@ -38,9 +37,9 @@ class Orchestrator:
 
     def __init__(
         self,
-        config: Optional[OrchestratorConfig] = None,
-        provider_registry: Optional[ProviderRegistry] = None,
-        session_store: Optional[SessionStore] = None,
+        config: OrchestratorConfig | None = None,
+        provider_registry: ProviderRegistry | None = None,
+        session_store: SessionStore | None = None,
     ):
         self.config = config or OrchestratorConfig()
         self.provider_registry = provider_registry or get_provider_registry()
@@ -56,7 +55,7 @@ class Orchestrator:
         """Register an agent with the orchestrator."""
         self._agents[agent.config.agent_id] = agent
 
-    def get_agent(self, agent_id: str) -> Optional[Agent]:
+    def get_agent(self, agent_id: str) -> Agent | None:
         """Get a registered agent by ID."""
         return self._agents.get(agent_id)
 
@@ -64,7 +63,7 @@ class Orchestrator:
         """List registered agent IDs."""
         return list(self._agents.keys())
 
-    async def discover_agents(self, agents_dir: Optional[str] = None) -> list[Agent]:
+    async def discover_agents(self, agents_dir: str | None = None) -> list[Agent]:
         """Auto-discover and load agents from a directory.
         
         Args:
@@ -78,7 +77,7 @@ class Orchestrator:
             agents_dir = Path.cwd() / "agents"
         else:
             agents_dir = Path(agents_dir)
-        
+
         loaded = []
         if agents_dir.exists() and agents_dir.is_dir():
             for agent_subdir in agents_dir.iterdir():
@@ -91,7 +90,7 @@ class Orchestrator:
                             trace_event("agent_auto_discovered", agent_id=agent.config.agent_id, path=str(config_path))
                         except Exception as e:
                             trace_event("agent_discovery_failed", path=str(config_path), error=str(e))
-        
+
         return loaded
 
     async def create_agent(
@@ -100,7 +99,7 @@ class Orchestrator:
         name: str,
         system_instructions: str,
         default_provider: str = "openai",
-        default_model: Optional[str] = None,
+        default_model: str | None = None,
         **kwargs,
     ) -> Agent:
         """Create and register a new agent."""
@@ -126,13 +125,13 @@ class Orchestrator:
         agent_id: str,
         message: str,
         *,
-        session_id: Optional[str] = None,
-        model: Optional[str] = None,
-        provider: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        session_id: str | None = None,
+        model: str | None = None,
+        provider: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
         stream: bool = False,
-        tools: Optional[list[dict[str, Any]]] = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AgentResponse:
         """Run an agent with a message."""
         agent = self.get_agent(agent_id)
@@ -220,12 +219,12 @@ class Orchestrator:
         agent_id: str,
         message: str,
         *,
-        session_id: Optional[str] = None,
-        model: Optional[str] = None,
-        provider: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        tools: Optional[list[dict[str, Any]]] = None,
+        session_id: str | None = None,
+        model: str | None = None,
+        provider: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[str]:
         """Run an agent with streaming response."""
         agent = self.get_agent(agent_id)
@@ -250,8 +249,8 @@ class Orchestrator:
         agent_id: str,
         message: str,
         *,
-        session_id: Optional[str] = None,
-        max_turns: Optional[int] = None,
+        session_id: str | None = None,
+        max_turns: int | None = None,
         stream: bool = False,
     ) -> LoopResult:
         """Run agent with full conversation loop."""
@@ -286,9 +285,9 @@ class Orchestrator:
 
 
 async def create_orchestrator(
-    config: Optional[OrchestratorConfig] = None,
-    provider_registry: Optional[ProviderRegistry] = None,
-    session_store: Optional[SessionStore] = None,
+    config: OrchestratorConfig | None = None,
+    provider_registry: ProviderRegistry | None = None,
+    session_store: SessionStore | None = None,
 ) -> Orchestrator:
     """Factory function to create an orchestrator."""
     return Orchestrator(config, provider_registry, session_store)

@@ -5,7 +5,7 @@ Manages provider registration, discovery, and instantiation.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from .base import (
     BaseProvider,
@@ -15,7 +15,6 @@ from .base import (
     get_provider_registry,
     set_provider_registry,
 )
-
 
 __all__ = [
     "BaseProvider",
@@ -44,7 +43,7 @@ def register_provider(provider: BaseProvider) -> None:
     registry.register_provider(provider)
 
 
-def get_provider(name: str) -> Optional[BaseProvider]:
+def get_provider(name: str) -> BaseProvider | None:
     """Get a provider by name from the global registry."""
     registry = get_provider_registry()
     return registry.get_provider(name)

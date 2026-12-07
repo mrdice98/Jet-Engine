@@ -8,11 +8,10 @@ import tempfile
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
 
-from .definition import SkillDefinition, SkillDependency
-from .loader import SkillLoader
 from ..telemetry import trace_event
+from .definition import SkillDefinition
+from .loader import SkillLoader
 
 
 @dataclass
@@ -26,29 +25,29 @@ class SkillPackage:
 
 class SkillInstaller:
     """Installs skills from various sources."""
-    
+
     def __init__(
         self,
         install_dir: str,
-        loader: Optional[SkillLoader] = None,
+        loader: SkillLoader | None = None,
     ):
         self.install_dir = Path(install_dir)
         self.install_dir.mkdir(parents=True, exist_ok=True)
         self.loader = loader or SkillLoader()
         self.loader.add_skill_dir(str(self.install_dir))
         self._installed_skills: dict[str, SkillDefinition] = {}
-    
+
     async def install_from_local(
         self,
         source_path: str,
-        skill_id: Optional[str] = None,
+        skill_id: str | None = None,
     ) -> SkillDefinition:
         """Install skill from local directory or file."""
         source = Path(source_path)
-        
+
         if not source.exists():
             raise FileNotFoundError(f"Source not found: {source_path}")
-        
+
         # If it's a directory, look for skill.json
         if source.is_dir():
             manifest = source / "skill.json"
@@ -62,27 +61,27 @@ class SkillInstaller:
             with open(source) as f:
                 manifest = json.load(f)
             package = await self._create_package_from_dir(source.parent)
-        
+
         skill = package.skill
-        
+
         # Override skill_id if provided
         if skill_id:
             skill.skill_id = skill_id
-        
+
         # Validate
         errors = skill.validate()
         if errors:
             raise ValueError(f"Invalid skill: {errors}")
-        
+
         # Check dependencies
         await self._check_dependencies(skill)
-        
+
         # Install
         await self._install_package(package)
-        
+
         # Register with loader
         self._installed_skills[skill.skill_id] = skill
-        
+
         # Call on_install hook
         if skill.on_install:
             try:
@@ -94,77 +93,77 @@ class SkillInstaller:
                         await asyncio.to_thread(skill.on_install)
             except Exception as e:
                 trace_event("skill_install_hook_error", skill_id=skill.skill_id, error=str(e))
-        
+
         trace_event("skill_installed", skill_id=skill.skill_id, version=skill.version)
         return skill
-    
+
     async def install_from_url(
         self,
         url: str,
-        skill_id: Optional[str] = None,
+        skill_id: str | None = None,
     ) -> SkillDefinition:
         """Install skill from a URL (zip file or git repo)."""
         # Download to temp directory
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
-            
+
             if url.endswith(".zip"):
                 # Download and extract zip
                 zip_path = tmp_path / "skill.zip"
                 urllib.request.urlretrieve(url, zip_path)
-                
+
                 import zipfile
                 with zipfile.ZipFile(zip_path, 'r') as zf:
                     zf.extractall(tmp_path / "extracted")
-                
+
                 # Find skill.json in extracted
                 extracted = tmp_path / "extracted"
                 skill_dirs = list(extracted.rglob("skill.json"))
                 if not skill_dirs:
                     raise ValueError("No skill.json found in zip")
-                
+
                 skill_dir = skill_dirs[0].parent
                 return await self.install_from_local(str(skill_dir), skill_id)
-            
+
             elif url.startswith("git@") or url.startswith("https://github.com"):
                 # Clone git repo
                 import subprocess
                 repo_dir = tmp_path / "repo"
                 subprocess.run(["git", "clone", url, str(repo_dir)], check=True)
-                
+
                 # Find skill.json
                 skill_dirs = list(repo_dir.rglob("skill.json"))
                 if not skill_dirs:
                     raise ValueError("No skill.json found in repo")
-                
+
                 skill_dir = skill_dirs[0].parent
                 return await self.install_from_local(str(skill_dir), skill_id)
-            
+
             else:
                 raise ValueError(f"Unsupported URL format: {url}")
-    
+
     async def install_from_marketplace(
         self,
         skill_name: str,
-        version: Optional[str] = None,
+        version: str | None = None,
         marketplace_url: str = "https://api.jet-engine.ai/skills",
     ) -> SkillDefinition:
         """Install skill from marketplace."""
         # This would connect to a real marketplace API
         # For now, simulate with a local marketplace
         raise NotImplementedError("Marketplace installation not yet implemented")
-    
+
     async def _create_package_from_dir(self, source_dir: Path) -> SkillPackage:
         """Create skill package from directory."""
         manifest_path = source_dir / "skill.json"
-        
+
         with open(manifest_path) as f:
             manifest = json.load(f)
-        
+
         # Collect all files
         files = list(source_dir.rglob("*"))
         files = [f for f in files if f.is_file()]
-        
+
         skill = SkillDefinition(
             skill_id=manifest["skill_id"],
             name=manifest["name"],
@@ -188,14 +187,14 @@ class SkillInstaller:
             enabled=manifest.get("enabled", True),
             metadata=manifest.get("metadata", {}),
         )
-        
+
         return SkillPackage(
             skill=skill,
             source_path=source_dir,
             manifest_path=manifest_path,
             files=files,
         )
-    
+
     async def _check_dependencies(self, skill: SkillDefinition) -> None:
         """Check if skill dependencies are satisfied."""
         for dep in skill.dependencies:
@@ -209,28 +208,28 @@ class SkillInstaller:
             elif dep.type == "package":
                 # Would check Python package
                 pass
-    
+
     async def _install_package(self, package: SkillPackage) -> None:
         """Install skill package to install directory."""
         # Create skill directory
         skill_dir = self.install_dir / package.skill.skill_id
         skill_dir.mkdir(parents=True, exist_ok=True)
-        
+
         # Copy all files
         for file_path in package.files:
             rel_path = file_path.relative_to(package.source_path)
             dest = skill_dir / rel_path
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file_path, dest)
-        
+
         trace_event("skill_files_copied", skill_id=package.skill.skill_id, count=len(package.files))
-    
+
     async def uninstall(self, skill_id: str) -> bool:
         """Uninstall a skill."""
         skill = self._installed_skills.get(skill_id)
         if not skill:
             return False
-        
+
         # Call on_uninstall hook
         if skill.on_uninstall:
             try:
@@ -242,25 +241,25 @@ class SkillInstaller:
                         await asyncio.to_thread(skill.on_uninstall)
             except Exception as e:
                 trace_event("skill_uninstall_hook_error", skill_id=skill_id, error=str(e))
-        
+
         # Remove files
         skill_dir = self.install_dir / skill_id
         if skill_dir.exists():
             shutil.rmtree(skill_dir)
-        
+
         del self._installed_skills[skill_id]
         trace_event("skill_uninstalled", skill_id=skill_id)
         return True
-    
+
     async def update(self, skill_id: str) -> SkillDefinition:
         """Update a skill to latest version."""
         # Would check marketplace for updates
         raise NotImplementedError("Skill update not yet implemented")
-    
+
     def list_installed(self) -> list[SkillDefinition]:
         """List installed skills."""
         return list(self._installed_skills.values())
-    
-    def get_installed(self, skill_id: str) -> Optional[SkillDefinition]:
+
+    def get_installed(self, skill_id: str) -> SkillDefinition | None:
         """Get installed skill."""
         return self._installed_skills.get(skill_id)

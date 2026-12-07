@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Optional
+from datetime import UTC, datetime
+from typing import Any
 
-from .base import MemoryEntry, MemoryType, MemoryStore
-from ..telemetry import trace_event, trace_span
+from ..telemetry import trace_event
+from .base import MemoryEntry, MemoryStore, MemoryType
 
 
 @dataclass
 class Summary:
     """A summary of conversation or memory."""
-    
+
     summary_id: str
     source_type: str  # conversation, episodic, semantic, mixed
     source_ids: list[str]  # Memory IDs that were summarized
@@ -25,7 +25,7 @@ class Summary:
     tokens_estimate: int = 0
     created_at: datetime = field(default_factory=datetime.utcnow)
     metadata: dict[str, Any] = field(default_factory=dict)
-    
+
     def to_memory_entry(self) -> MemoryEntry:
         """Convert to a MemoryEntry."""
         content = f"Summary: {self.content}"
@@ -35,7 +35,7 @@ class Summary:
             content += "\nDecisions:\n" + "\n".join(f"- {d}" for d in self.decisions)
         if self.action_items:
             content += "\nAction Items:\n" + "\n".join(f"- {a}" for a in self.action_items)
-        
+
         return MemoryEntry(
             memory_id=self.summary_id,
             memory_type=MemoryType.FACT,
@@ -56,16 +56,16 @@ class Summary:
 
 class ContextSummarizer:
     """Summarizes conversations and memories using LLM."""
-    
+
     def __init__(self, agent, store: MemoryStore):
         self.agent = agent
         self.store = store
-    
+
     async def summarize_conversation(
         self,
         session_id: str,
         max_messages: int = 50,
-        focus: Optional[str] = None,
+        focus: str | None = None,
     ) -> Summary:
         """Summarize a conversation session."""
         # Get conversation messages from memory
@@ -74,11 +74,11 @@ class ContextSummarizer:
             MemoryType.CONVERSATION,
             limit=max_messages,
         )
-        
+
         if not entries:
             # Try searching without session filter
             entries = await self.store.search("", MemoryType.CONVERSATION, limit=max_messages)
-        
+
         if not entries:
             return Summary(
                 summary_id=f"sum_{session_id}",
@@ -86,33 +86,33 @@ class ContextSummarizer:
                 source_ids=[],
                 content="No conversation found to summarize.",
             )
-        
+
         # Build conversation text
         conversation_text = "\n".join(e.content for e in entries)
         source_ids = [e.memory_id for e in entries]
-        
+
         return await self._summarize_text(
             conversation_text,
             source_type="conversation",
             source_ids=source_ids,
             focus=focus,
         )
-    
+
     async def summarize_episodes(
         self,
         episode_ids: list[str],
-        focus: Optional[str] = None,
+        focus: str | None = None,
     ) -> Summary:
         """Summarize a set of episodes."""
         from .episodic import EpisodicMemory
-        
+
         episodic = EpisodicMemory(self.store)
         episodes = []
         for ep_id in episode_ids:
             ep = await episodic.get_episode(ep_id)
             if ep:
                 episodes.append(ep)
-        
+
         if not episodes:
             return Summary(
                 summary_id=f"sum_episodes_{len(episode_ids)}",
@@ -120,19 +120,19 @@ class ContextSummarizer:
                 source_ids=episode_ids,
                 content="No episodes found to summarize.",
             )
-        
+
         text = "\n\n".join(
             f"Episode: {ep.title}\n{ep.description}\nOutcome: {ep.outcome or 'N/A'}"
             for ep in episodes
         )
-        
+
         return await self._summarize_text(
             text,
             source_type="episodic",
             source_ids=episode_ids,
             focus=focus,
         )
-    
+
     async def summarize_facts(
         self,
         subject: str,
@@ -140,10 +140,10 @@ class ContextSummarizer:
     ) -> Summary:
         """Summarize all facts about a subject."""
         from .semantic import SemanticMemory
-        
+
         semantic = SemanticMemory(self.store, self.agent)
         facts = await semantic.get_facts_about(subject, limit=limit)
-        
+
         if not facts:
             return Summary(
                 summary_id=f"sum_facts_{subject}",
@@ -151,28 +151,28 @@ class ContextSummarizer:
                 source_ids=[],
                 content=f"No facts found about {subject}.",
             )
-        
+
         text = "\n".join(f.to_natural_language() for f in facts)
         source_ids = [f.fact_id for f in facts]
-        
+
         return await self._summarize_text(
             text,
             source_type="semantic",
             source_ids=source_ids,
             focus=f"Facts about {subject}",
         )
-    
+
     async def _summarize_text(
         self,
         text: str,
         source_type: str,
         source_ids: list[str],
-        focus: Optional[str] = None,
+        focus: str | None = None,
     ) -> Summary:
         """Use LLM to summarize text."""
-        
+
         focus_prompt = f"\nFocus on: {focus}" if focus else ""
-        
+
         prompt = f"""Summarize the following {source_type} content concisely.
 
 {focus_prompt}
@@ -195,10 +195,10 @@ Example:
 }}
 
 Return ONLY the JSON object."""
-        
+
         try:
             from ..providers import ChatCompletionRequest, ChatMessage
-            
+
             request = ChatCompletionRequest(
                 model=self.agent.config.default_model,
                 messages=[
@@ -208,15 +208,15 @@ Return ONLY the JSON object."""
                 temperature=0.3,
                 max_tokens=1500,
             )
-            
+
             completion = await self.agent.provider.chat_completion(request)
-            
+
             if completion.choices:
                 content = completion.choices[0].get("message", {}).get("content", "{}")
                 summary_data = json.loads(content)
-                
+
                 summary = Summary(
-                    summary_id=f"sum_{source_type}_{datetime.utcnow().timestamp()}",
+                    summary_id=f"sum_{source_type}_{datetime.now(UTC).timestamp()}",
                     source_type=source_type,
                     source_ids=source_ids,
                     content=summary_data.get("content", ""),
@@ -225,21 +225,21 @@ Return ONLY the JSON object."""
                     action_items=summary_data.get("action_items", []),
                     tokens_estimate=len(text) // 4,
                 )
-                
+
                 # Store summary
                 entry = summary.to_memory_entry()
                 await self.store.add(entry)
-                
-                trace_event("summary_created", 
+
+                trace_event("summary_created",
                            summary_id=summary.summary_id,
                            source_type=source_type,
                            tokens=summary.tokens_estimate)
-                
+
                 return summary
-        
+
         except Exception as e:
             trace_event("summarization_error", error=str(e))
-        
+
         # Fallback summary
         return Summary(
             summary_id=f"sum_{source_type}_fallback",
@@ -248,15 +248,15 @@ Return ONLY the JSON object."""
             content=text[:500] + "..." if len(text) > 500 else text,
             tokens_estimate=len(text) // 4,
         )
-    
+
     async def incremental_summarize(
         self,
         new_content: str,
         previous_summary: Summary,
-        focus: Optional[str] = None,
+        focus: str | None = None,
     ) -> Summary:
         """Create an updated summary incorporating new content."""
-        
+
         prompt = f"""Update the following summary with new information.
 
 Previous Summary:
@@ -272,10 +272,10 @@ New Content:
 {f"Focus on: {focus}" if focus else ""}
 
 Return updated JSON with same structure."""
-        
+
         try:
             from ..providers import ChatCompletionRequest, ChatMessage
-            
+
             request = ChatCompletionRequest(
                 model=self.agent.config.default_model,
                 messages=[
@@ -285,16 +285,16 @@ Return updated JSON with same structure."""
                 temperature=0.3,
                 max_tokens=1500,
             )
-            
+
             completion = await self.agent.provider.chat_completion(request)
-            
+
             if completion.choices:
                 content = completion.choices[0].get("message", {}).get("content", "{}")
                 summary_data = json.loads(content)
-                
+
                 # Merge with previous
                 updated = Summary(
-                    summary_id=f"sum_inc_{datetime.utcnow().timestamp()}",
+                    summary_id=f"sum_inc_{datetime.now(UTC).timestamp()}",
                     source_type=previous_summary.source_type,
                     source_ids=previous_summary.source_ids,
                     content=summary_data.get("content", previous_summary.content),
@@ -304,14 +304,14 @@ Return updated JSON with same structure."""
                     tokens_estimate=previous_summary.tokens_estimate + len(new_content) // 4,
                     metadata={**previous_summary.metadata, "updated": True},
                 )
-                
+
                 # Store updated summary
                 entry = updated.to_memory_entry()
                 await self.store.add(entry)
-                
+
                 return updated
-        
+
         except Exception as e:
             trace_event("incremental_summarize_error", error=str(e))
-        
+
         return previous_summary

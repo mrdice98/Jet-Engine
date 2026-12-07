@@ -5,18 +5,15 @@ Adapted from Hermes conversation_loop.py for JET ENGINE architecture.
 
 from __future__ import annotations
 
-import asyncio
-import uuid
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, AsyncIterator, Callable, Optional
+from typing import Any
 
 from ..agent import Agent, AgentSession, ChatMessage
-from ..config import AgentConfig
-from ..exceptions import AgentRuntimeError, ToolExecutionError
-from ..providers import BaseProvider, ChatCompletionRequest, ChatMessage as ProviderChatMessage
+from ..providers import ChatCompletionRequest
+from ..telemetry import trace_span
 from ..tools import ToolExecutor, ToolRegistry
-from ..telemetry import trace_event, trace_span
 
 
 @dataclass
@@ -24,7 +21,7 @@ class LoopConfig:
     """Configuration for conversation loop."""
 
     max_turns: int = 10
-    max_tokens: Optional[int] = None
+    max_tokens: int | None = None
     temperature: float = 0.7
     stop_on_tool_error: bool = False
     enable_tool_calling: bool = True
@@ -37,11 +34,11 @@ class TurnResult:
     """Result of a single conversation turn."""
 
     turn_number: int
-    user_message: Optional[str] = None
-    assistant_message: Optional[str] = None
+    user_message: str | None = None
+    assistant_message: str | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     tool_results: list[dict[str, Any]] = field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -51,10 +48,10 @@ class LoopResult:
 
     session: AgentSession
     turns: list[TurnResult] = field(default_factory=list)
-    final_response: Optional[str] = None
+    final_response: str | None = None
     total_tokens: int = 0
     total_duration_ms: float = 0
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class ConversationLoop:
@@ -63,9 +60,9 @@ class ConversationLoop:
     def __init__(
         self,
         agent: Agent,
-        config: Optional[LoopConfig] = None,
-        tool_registry: Optional[ToolRegistry] = None,
-        tool_executor: Optional[ToolExecutor] = None,
+        config: LoopConfig | None = None,
+        tool_registry: ToolRegistry | None = None,
+        tool_executor: ToolExecutor | None = None,
     ):
         self.agent = agent
         self.config = config or LoopConfig()
@@ -82,7 +79,7 @@ class ConversationLoop:
         self,
         message: str,
         *,
-        max_turns: Optional[int] = None,
+        max_turns: int | None = None,
         stream: bool = False,
     ) -> LoopResult:
         """Run the conversation loop with a user message."""
@@ -141,7 +138,7 @@ class ConversationLoop:
         self,
         message: str,
         *,
-        max_turns: Optional[int] = None,
+        max_turns: int | None = None,
     ) -> AsyncIterator[str]:
         """Run the conversation loop with streaming."""
         session = self.agent.get_session()
@@ -151,7 +148,7 @@ class ConversationLoop:
 
         for turn_num in range(1, max_turns + 1):
             turn_result = await self._execute_turn_stream(turn_num)
-            
+
             # Yield assistant content as it streams
             if turn_result.assistant_message:
                 yield turn_result.assistant_message
@@ -203,7 +200,7 @@ class ConversationLoop:
                                     turn_result.tool_calls.append(tc)
                 else:
                     completion = await provider.chat_completion(request)
-                    
+
                     if completion.choices:
                         choice = completion.choices[0]
                         if "message" in choice:
@@ -278,8 +275,8 @@ class ConversationLoop:
 
 async def create_conversation_loop(
     agent: Agent,
-    config: Optional[LoopConfig] = None,
-    tool_registry: Optional[ToolRegistry] = None,
+    config: LoopConfig | None = None,
+    tool_registry: ToolRegistry | None = None,
 ) -> ConversationLoop:
     """Factory function to create a conversation loop."""
     return ConversationLoop(agent, config, tool_registry)

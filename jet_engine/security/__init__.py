@@ -12,14 +12,14 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Callable, Optional
 from pathlib import Path
+from typing import Any, Optional
 
-from ..telemetry import trace_event, get_logger
-
+from ..telemetry import get_logger, trace_event
 
 logger = get_logger(__name__)
 
@@ -37,12 +37,12 @@ class ValidationRule:
     """Validation rule for input."""
 
     name: str
-    pattern: Optional[str] = None
-    min_length: Optional[int] = None
-    max_length: Optional[int] = None
-    allowed_chars: Optional[str] = None
+    pattern: str | None = None
+    min_length: int | None = None
+    max_length: int | None = None
+    allowed_chars: str | None = None
     forbidden_patterns: list[str] = field(default_factory=list)
-    custom_validator: Optional[Callable[[str], bool]] = None
+    custom_validator: Callable[[str], bool] | None = None
     error_message: str = "Validation failed"
 
 
@@ -282,88 +282,88 @@ __all__ = [
 
 class SecretRedactor:
     """Redacts secrets from logs, errors, API responses, and telemetry."""
-    
+
     def __init__(self):
         self._patterns: list[tuple[re.Pattern, str]] = []
         self._custom_patterns: list[tuple[re.Pattern, str]] = []
         self._setup_default_patterns()
-    
+
     def _setup_default_patterns(self) -> None:
         """Setup default secret patterns."""
         # API keys with explicit labels
         self._patterns.append((re.compile(r'(?i)(api[_-]?key|apikey)\s*[:=]\s*["\']?([a-zA-Z0-9_\-]{16,})["\']?'), "API_KEY"))
         self._patterns.append((re.compile(r'(?i)(secret[_-]?key|secretkey)\s*[:=]\s*["\']?([a-zA-Z0-9_\-]{16,})["\']?'), "SECRET_KEY"))
         self._patterns.append((re.compile(r'(?i)(access[_-]?token|accesstoken)\s*[:=]\s*["\']?([a-zA-Z0-9_\-]{16,})["\']?'), "ACCESS_TOKEN"))
-        
+
         # Bearer tokens
         self._patterns.append((re.compile(r'(?i)bearer\s+([a-zA-Z0-9_\-\.]{16,})'), "BEARER_TOKEN"))
-        
+
         # Database URLs
         self._patterns.append((re.compile(r'(?i)(postgres(?:ql)?|mysql|mongodb|redis)://([^:\s]+):([^@\s]+)@'), "DB_CREDENTIALS"))
-        
+
         # AWS keys
         self._patterns.append((re.compile(r'(?i)(aws[_-]?access[_-]?key|aws[_-]?secret[_-]?key)\s*[:=]\s*["\']?([A-Z0-9]{16,})["\']?'), "AWS_KEY"))
-        
+
         # Generic password/secret patterns
         self._patterns.append((re.compile(r'(?i)(password|passwd|pwd)\s*[:=]\s*["\']?([^\s"\']{8,})["\']?'), "PASSWORD"))
         self._patterns.append((re.compile(r'(?i)(secret|token)\s*[:=]\s*["\']?([a-zA-Z0-9_\-\.]{16,})["\']?'), "SECRET"))
-        
+
         # OpenAI-style keys (sk-...)
         self._patterns.append((re.compile(r'\bsk-[a-zA-Z0-9_\-]{16,}\b'), "OPENAI_KEY"))
-        
+
         # Anthropic-style keys (sk-ant-...)
         self._patterns.append((re.compile(r'\bsk-ant-[a-zA-Z0-9_\-]{16,}\b'), "ANTHROPIC_KEY"))
-        
+
         # Google API keys (AIza...)
         self._patterns.append((re.compile(r'\bAIza[a-zA-Z0-9_\-]{20,}\b'), "GOOGLE_KEY"))
-        
+
         # Private keys
         self._patterns.append((re.compile(r'-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'), "PRIVATE_KEY"))
-        
+
         # JWT tokens
         self._patterns.append((re.compile(r'eyJ[a-zA-Z0-9_\-]+\.eyJ[a-zA-Z0-9_\-]+\.[a-zA-Z0-9_\-]+'), "JWT_TOKEN"))
-        
+
         # Credit cards (already in ContentFilter but adding here too)
         self._patterns.append((re.compile(r'\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b'), "CREDIT_CARD"))
-        
+
         # SSN
         self._patterns.append((re.compile(r'\b\d{3}-\d{2}-\d{4}\b'), "SSN"))
-    
+
     def add_pattern(self, pattern: str, label: str) -> None:
         """Add a custom secret pattern."""
         self._custom_patterns.append((re.compile(pattern), label))
-    
+
     def redact(self, text: str, replacement: str = "[REDACTED]") -> tuple[str, list[str]]:
         """Redact secrets from text."""
         detected = []
         result = text
-        
+
         # Check default patterns
         for pattern, label in self._patterns:
             matches = pattern.findall(text)
             if matches:
                 detected.append(label)
                 result = pattern.sub(lambda m: replacement, result)
-        
+
         # Check custom patterns
         for pattern, label in self._custom_patterns:
             matches = pattern.findall(text)
             if matches:
                 detected.append(label)
                 result = pattern.sub(lambda m: replacement, result)
-        
+
         return result, detected
-    
+
     def redact_dict(self, data: dict, replacement: str = "[REDACTED]") -> tuple[dict, list[str]]:
         """Redact secrets from a dictionary recursively."""
         detected = []
         result = {}
-        
+
         for key, value in data.items():
             # Check if key itself looks like a secret
             key_lower = key.lower()
             is_secret_key = any(k in key_lower for k in ['key', 'secret', 'token', 'password', 'credential', 'auth'])
-            
+
             if isinstance(value, str):
                 redacted, found = self.redact(value, replacement)
                 if found:
@@ -393,9 +393,9 @@ class SecretRedactor:
                 result[key] = redacted_list
             else:
                 result[key] = value
-        
+
         return result, detected
-    
+
     def redact_json(self, json_str: str, replacement: str = "[REDACTED]") -> tuple[str, list[str]]:
         """Redact secrets from JSON string."""
         try:
@@ -408,7 +408,7 @@ class SecretRedactor:
 
 
 # Global redactor instance
-_redactor: Optional[SecretRedactor] = None
+_redactor: SecretRedactor | None = None
 
 
 def get_redactor() -> SecretRedactor:
@@ -450,18 +450,18 @@ class AuditEvent:
     outcome: str  # success, failure, denied
     details: dict = field(default_factory=dict)
     metadata: dict = field(default_factory=dict)
-    session_id: Optional[str] = None
-    request_id: Optional[str] = None
+    session_id: str | None = None
+    request_id: str | None = None
 
 
 class AuditLogger:
     """Persistent audit event logger with SQLite backend."""
-    
+
     def __init__(self, db_path: str = "audit.db"):
         self.db_path = db_path
         self._lock = threading.Lock()
         self._init_db()
-    
+
     def _init_db(self) -> None:
         """Initialize the audit database."""
         with self._lock:
@@ -497,7 +497,7 @@ class AuditLogger:
                 conn.commit()
             finally:
                 conn.close()
-    
+
     def log(self, event: AuditEvent) -> None:
         """Log an audit event."""
         with self._lock:
@@ -522,7 +522,7 @@ class AuditLogger:
                 conn.commit()
             finally:
                 conn.close()
-        
+
         # Also log to standard logger (redacted)
         redacted_details = get_redactor().redact_dict(event.details)[0]
         logger.info(
@@ -539,7 +539,7 @@ class AuditLogger:
             }
         )
         trace_event("audit.logged", event_type=event.event_type, actor=event.actor, outcome=event.outcome)
-    
+
     def log_event(
         self,
         event_type: str,
@@ -547,10 +547,10 @@ class AuditLogger:
         action: str,
         resource: str,
         outcome: str,
-        details: Optional[dict] = None,
-        metadata: Optional[dict] = None,
-        session_id: Optional[str] = None,
-        request_id: Optional[str] = None,
+        details: dict | None = None,
+        metadata: dict | None = None,
+        session_id: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         """Convenience method to log an audit event."""
         event = AuditEvent(
@@ -566,14 +566,14 @@ class AuditLogger:
             request_id=request_id,
         )
         self.log(event)
-    
+
     def query(
         self,
-        event_type: Optional[str] = None,
-        actor: Optional[str] = None,
-        outcome: Optional[str] = None,
-        start_time: Optional[float] = None,
-        end_time: Optional[float] = None,
+        event_type: str | None = None,
+        actor: str | None = None,
+        outcome: str | None = None,
+        start_time: float | None = None,
+        end_time: float | None = None,
         limit: int = 100,
     ) -> list[AuditEvent]:
         """Query audit events."""
@@ -583,7 +583,7 @@ class AuditLogger:
             try:
                 query = "SELECT * FROM audit_events WHERE 1=1"
                 params = []
-                
+
                 if event_type:
                     query += " AND event_type = ?"
                     params.append(event_type)
@@ -599,13 +599,13 @@ class AuditLogger:
                 if end_time:
                     query += " AND timestamp <= ?"
                     params.append(end_time)
-                
+
                 query += " ORDER BY timestamp DESC LIMIT ?"
                 params.append(limit)
-                
+
                 cursor = conn.execute(query, params)
                 rows = cursor.fetchall()
-                
+
                 events = []
                 for row in rows:
                     events.append(AuditEvent(
@@ -623,7 +623,7 @@ class AuditLogger:
                 return events
             finally:
                 conn.close()
-    
+
     def get_stats(self) -> dict:
         """Get audit log statistics."""
         with self._lock:
@@ -631,14 +631,14 @@ class AuditLogger:
             try:
                 cursor = conn.execute("SELECT COUNT(*) as total FROM audit_events")
                 total = cursor.fetchone()[0]
-                
+
                 cursor = conn.execute("""
                     SELECT outcome, COUNT(*) as count 
                     FROM audit_events 
                     GROUP BY outcome
                 """)
                 outcomes = {row[0]: row[1] for row in cursor.fetchall()}
-                
+
                 cursor = conn.execute("""
                     SELECT event_type, COUNT(*) as count 
                     FROM audit_events 
@@ -647,7 +647,7 @@ class AuditLogger:
                     LIMIT 10
                 """)
                 top_events = {row[0]: row[1] for row in cursor.fetchall()}
-                
+
                 return {
                     "total_events": total,
                     "outcomes": outcomes,
@@ -658,10 +658,10 @@ class AuditLogger:
 
 
 # Global audit logger instance
-_audit_logger: Optional[AuditLogger] = None
+_audit_logger: AuditLogger | None = None
 
 
-def get_audit_logger(db_path: Optional[str] = None) -> AuditLogger:
+def get_audit_logger(db_path: str | None = None) -> AuditLogger:
     """Get the global audit logger."""
     global _audit_logger
     if _audit_logger is None:
@@ -682,10 +682,10 @@ def log_audit_event(
     action: str,
     resource: str,
     outcome: str,
-    details: Optional[dict] = None,
-    metadata: Optional[dict] = None,
-    session_id: Optional[str] = None,
-    request_id: Optional[str] = None,
+    details: dict | None = None,
+    metadata: dict | None = None,
+    session_id: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """Convenience function to log an audit event."""
     get_audit_logger().log_event(

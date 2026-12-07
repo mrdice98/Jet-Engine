@@ -5,8 +5,8 @@ Secure handling of API keys, tokens, and secrets.
 
 from __future__ import annotations
 
-import os
 import base64
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -27,7 +27,7 @@ class Credential:
 class CredentialStore:
     """Abstract credential store."""
 
-    def get(self, name: str) -> Optional[str]:
+    def get(self, name: str) -> str | None:
         raise NotImplementedError
 
     def set(self, name: str, value: str) -> None:
@@ -46,7 +46,7 @@ class EnvironmentCredentialStore(CredentialStore):
     def __init__(self, prefix: str = "JET_"):
         self.prefix = prefix
 
-    def get(self, name: str) -> Optional[str]:
+    def get(self, name: str) -> str | None:
         return os.environ.get(f"{self.prefix}{name.upper()}")
 
     def set(self, name: str, value: str) -> None:
@@ -79,7 +79,7 @@ class FileCredentialStore(CredentialStore):
         if self._loaded:
             return
         if self.path.exists():
-            with open(self.path, "r") as f:
+            with open(self.path) as f:
                 for line in f:
                     line = line.strip()
                     if line and not line.startswith("#") and "=" in line:
@@ -87,7 +87,7 @@ class FileCredentialStore(CredentialStore):
                         self._cache[key.strip()] = value.strip()
         self._loaded = True
 
-    def get(self, name: str) -> Optional[str]:
+    def get(self, name: str) -> str | None:
         self._load()
         return self._cache.get(name)
 
@@ -127,7 +127,7 @@ class KeyringCredentialStore(CredentialStore):
         except ImportError:
             pass
 
-    def get(self, name: str) -> Optional[str]:
+    def get(self, name: str) -> str | None:
         if not self._keyring:
             return None
         return self._keyring.get_password(self.service_name, name)
@@ -164,7 +164,7 @@ class CredentialManager:
         """Add a credential store with priority (higher = checked first)."""
         self._stores.insert(0 if priority > 0 else len(self._stores), store)
 
-    def get(self, name: str, default: Optional[str] = None) -> Optional[str]:
+    def get(self, name: str, default: str | None = None) -> str | None:
         """Get a credential, checking all stores in priority order."""
         # Check cache first
         if name in self._cache:
@@ -210,7 +210,7 @@ class CredentialManager:
 
 
 # Global credential manager
-_credential_manager: Optional[CredentialManager] = None
+_credential_manager: CredentialManager | None = None
 
 
 def get_credential_manager() -> CredentialManager:
@@ -230,7 +230,7 @@ def get_credential_manager() -> CredentialManager:
     return _credential_manager
 
 
-def get_credential(name: str, default: Optional[str] = None) -> Optional[str]:
+def get_credential(name: str, default: str | None = None) -> str | None:
     """Convenience function to get a credential."""
     return get_credential_manager().get(name, default)
 

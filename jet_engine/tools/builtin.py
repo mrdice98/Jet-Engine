@@ -6,20 +6,18 @@ Common tools available to all agents with safety controls.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
-import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Optional, Callable
+from typing import Any
 
-from ..tools.registry import ToolRegistry, register_tool, ToolDefinition
+from ..security import SecurityPolicy, validate_input
 from ..telemetry import trace_event
-from ..security import validate_input, SecurityPolicy
-
+from ..tools.registry import ToolRegistry, register_tool
 
 # Global approval callback for sensitive operations
-_approval_callback: Optional[Callable[[str, dict], bool]] = None
-_workspace_root: Optional[Path] = None
+_approval_callback: Callable[[str, dict], bool] | None = None
+_workspace_root: Path | None = None
 
 
 def set_approval_callback(callback: Callable[[str, dict], bool]) -> None:
@@ -60,9 +58,9 @@ def read_file(path: str, encoding: str = "utf-8") -> str:
     # Validate path
     validate_input(path, "file_path", SecurityPolicy.STRICT)
     target = _check_workspace(path)
-    
+
     trace_event("tool.read_file", path=str(target))
-    with open(target, "r", encoding=encoding) as f:
+    with open(target, encoding=encoding) as f:
         return f.read()
 
 
@@ -72,11 +70,11 @@ def write_file(path: str, content: str, encoding: str = "utf-8") -> str:
     # Validate path
     validate_input(path, "file_path", SecurityPolicy.STRICT)
     target = _check_workspace(path)
-    
+
     # Request approval for write operations
     if not _request_approval("file_write", {"path": str(target), "size": len(content)}):
         raise PermissionError(f"File write not approved: {target}")
-    
+
     trace_event("tool.write_file", path=str(target))
     target.parent.mkdir(parents=True, exist_ok=True)
     with open(target, "w", encoding=encoding) as f:
@@ -90,25 +88,25 @@ def list_files(path: str = ".", pattern: str = "*") -> list[str]:
     # Validate path
     validate_input(path, "file_path", SecurityPolicy.STRICT)
     target = _check_workspace(path)
-    
+
     trace_event("tool.list_files", path=str(target), pattern=pattern)
     return [str(f) for f in target.glob(pattern)]
 
 
 @register_tool(name="run_command", description="Run a shell command", category="system")
-def run_command(command: str, cwd: Optional[str] = None, timeout: int = 30) -> dict[str, Any]:
+def run_command(command: str, cwd: str | None = None, timeout: int = 30) -> dict[str, Any]:
     """Run a shell command with approval and safety checks."""
     # Validate command
     validate_input(command, "command", SecurityPolicy.STRICT)
-    
+
     # Check workspace for cwd
     if cwd:
         cwd = str(_check_workspace(cwd))
-    
+
     # Request approval for command execution
     if not _request_approval("command_run", {"command": command, "cwd": cwd, "timeout": timeout}):
         raise PermissionError(f"Command execution not approved: {command}")
-    
+
     trace_event("tool.run_command", command=command, cwd=cwd)
     result = subprocess.run(
         command,
@@ -126,14 +124,14 @@ def run_command(command: str, cwd: Optional[str] = None, timeout: int = 30) -> d
 
 
 @register_tool(name="http_get", description="Make an HTTP GET request", category="network")
-def http_get(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 30) -> dict[str, Any]:
+def http_get(url: str, headers: dict[str, str] | None = None, timeout: int = 30) -> dict[str, Any]:
     """Make an HTTP GET request with URL validation."""
     # Basic URL validation
     if not url.startswith(("http://", "https://")):
         raise ValueError("URL must start with http:// or https://")
-    
+
     trace_event("tool.http_get", url=url)
-    
+
     import urllib.request
     req = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(req, timeout=timeout) as response:
@@ -147,22 +145,22 @@ def http_get(url: str, headers: Optional[dict[str, str]] = None, timeout: int = 
 @register_tool(name="http_post", description="Make an HTTP POST request", category="network")
 def http_post(
     url: str,
-    data: Optional[dict[str, Any]] = None,
-    headers: Optional[dict[str, str]] = None,
+    data: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
     timeout: int = 30,
 ) -> dict[str, Any]:
     """Make an HTTP POST request with URL validation."""
     # Basic URL validation
     if not url.startswith(("http://", "https://")):
         raise ValueError("URL must start with http:// or https://")
-    
+
     trace_event("tool.http_post", url=url)
-    
-    import urllib.request
+
     import json as json_module
+    import urllib.request
     req_data = json_module.dumps(data).encode("utf-8") if data else None
     req_headers = {"Content-Type": "application/json", **(headers or {})}
-    
+
     req = urllib.request.Request(url, data=req_data, headers=req_headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return {
@@ -191,7 +189,7 @@ def current_time(format: str = "iso") -> str:
     """Get current time in specified format."""
     from datetime import datetime
     trace_event("tool.current_time")
-    
+
     now = datetime.now()
     if format == "iso":
         return now.isoformat()
@@ -207,7 +205,7 @@ def calculate(expression: str) -> float:
     import ast
     import operator
     trace_event("tool.calculate", expression=expression)
-    
+
     # Safe evaluation using AST
     allowed_operators = {
         ast.Add: operator.add,
@@ -218,7 +216,7 @@ def calculate(expression: str) -> float:
         ast.USub: operator.neg,
         ast.UAdd: operator.pos,
     }
-    
+
     def eval_node(node):
         if isinstance(node, ast.Constant):
             return node.value
@@ -237,7 +235,7 @@ def calculate(expression: str) -> float:
             return op_func(operand)
         else:
             raise ValueError(f"Unsupported expression: {type(node)}")
-    
+
     tree = ast.parse(expression, mode="eval")
     return eval_node(tree.body)
 
@@ -246,9 +244,8 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
     """Register all built-in tools with a registry."""
     # The @register_tool decorator already registers with global registry
     # This function ensures they're also in the provided registry
-    import inspect
     from ..tools.registry import get_tool_registry
-    
+
     global_registry = get_tool_registry()
     for name, tool in global_registry._tools.items():
         if name not in registry._tools:

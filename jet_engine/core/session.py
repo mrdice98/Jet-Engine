@@ -5,12 +5,11 @@ Handles session lifecycle, persistence, and state.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from ..agent import AgentSession, ChatMessage
 from ..config import SessionConfig
@@ -34,9 +33,9 @@ class SessionMetadata:
     session_id: str
     agent_id: str
     state: SessionState = SessionState.CREATED
-    created_at: datetime = field(default_factory=datetime.utcnow)
-    updated_at: datetime = field(default_factory=datetime.utcnow)
-    closed_at: Optional[datetime] = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    closed_at: datetime | None = None
     message_count: int = 0
     total_tokens: int = 0
     total_duration_ms: float = 0
@@ -47,17 +46,17 @@ class SessionMetadata:
 class SessionManager:
     """Manages agent sessions."""
 
-    def __init__(self, config: Optional[SessionConfig] = None):
+    def __init__(self, config: SessionConfig | None = None):
         self.config = config or SessionConfig()
         self._sessions: dict[str, SessionMetadata] = {}
-        self._active_session: Optional[str] = None
+        self._active_session: str | None = None
 
     def create_session(
         self,
         agent_id: str,
-        session_id: Optional[str] = None,
-        metadata: Optional[dict[str, Any]] = None,
-        tags: Optional[list[str]] = None,
+        session_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
     ) -> SessionMetadata:
         """Create a new session."""
         session_id = session_id or str(uuid.uuid4())
@@ -71,11 +70,11 @@ class SessionManager:
         self._sessions[session_id] = session
         return session
 
-    def get_session(self, session_id: str) -> Optional[SessionMetadata]:
+    def get_session(self, session_id: str) -> SessionMetadata | None:
         """Get session metadata by ID."""
         return self._sessions.get(session_id)
 
-    def get_active_session(self) -> Optional[SessionMetadata]:
+    def get_active_session(self) -> SessionMetadata | None:
         """Get the currently active session."""
         if self._active_session:
             return self._sessions.get(self._active_session)
@@ -89,8 +88,8 @@ class SessionManager:
 
     def list_sessions(
         self,
-        agent_id: Optional[str] = None,
-        state: Optional[SessionState] = None,
+        agent_id: str | None = None,
+        state: SessionState | None = None,
     ) -> list[SessionMetadata]:
         """List sessions with optional filters."""
         sessions = list(self._sessions.values())
@@ -103,10 +102,10 @@ class SessionManager:
     def update_session(
         self,
         session_id: str,
-        message_count: Optional[int] = None,
-        tokens_used: Optional[int] = None,
-        duration_ms: Optional[float] = None,
-        metadata: Optional[dict[str, Any]] = None,
+        message_count: int | None = None,
+        tokens_used: int | None = None,
+        duration_ms: float | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Update session statistics."""
         session = self._sessions.get(session_id)
@@ -119,14 +118,14 @@ class SessionManager:
                 session.total_duration_ms += duration_ms
             if metadata:
                 session.metadata.update(metadata)
-            session.updated_at = datetime.utcnow()
+            session.updated_at = datetime.now(UTC)
 
     def close_session(self, session_id: str) -> bool:
         """Close a session."""
         session = self._sessions.get(session_id)
         if session:
             session.state = SessionState.CLOSED
-            session.closed_at = datetime.utcnow()
+            session.closed_at = datetime.now(UTC)
             if self._active_session == session_id:
                 self._active_session = None
             trace_event("session.closed", session_id=session_id, agent_id=session.agent_id)
@@ -160,7 +159,7 @@ class SessionManager:
 
     def cleanup_old_sessions(self, max_age_days: int = 30) -> int:
         """Remove sessions older than max_age_days."""
-        cutoff = datetime.utcnow().timestamp() - (max_age_days * 86400)
+        cutoff = datetime.now(UTC).timestamp() - (max_age_days * 86400)
         to_delete = [
             sid for sid, session in self._sessions.items()
             if session.created_at.timestamp() < cutoff and session.state == SessionState.CLOSED
@@ -177,7 +176,7 @@ class SessionStore:
         """Save session to store."""
         raise NotImplementedError
 
-    async def load(self, session_id: str) -> Optional[AgentSession]:
+    async def load(self, session_id: str) -> AgentSession | None:
         """Load session from store."""
         raise NotImplementedError
 
@@ -185,7 +184,7 @@ class SessionStore:
         """Delete session from store."""
         raise NotImplementedError
 
-    async def list(self, agent_id: Optional[str] = None) -> list[str]:
+    async def list(self, agent_id: str | None = None) -> list[str]:
         """List session IDs."""
         raise NotImplementedError
 
@@ -199,7 +198,7 @@ class InMemorySessionStore(SessionStore):
     async def save(self, session: AgentSession) -> None:
         self._sessions[session.session_id] = session
 
-    async def load(self, session_id: str) -> Optional[AgentSession]:
+    async def load(self, session_id: str) -> AgentSession | None:
         return self._sessions.get(session_id)
 
     async def delete(self, session_id: str) -> bool:
@@ -208,7 +207,7 @@ class InMemorySessionStore(SessionStore):
             return True
         return False
 
-    async def list(self, agent_id: Optional[str] = None) -> list[str]:
+    async def list(self, agent_id: str | None = None) -> list[str]:
         if agent_id:
             return [sid for sid, s in self._sessions.items() if s.agent_id == agent_id]
         return list(self._sessions.keys())
@@ -228,7 +227,6 @@ class FileSessionStore(SessionStore):
 
     async def save(self, session: AgentSession) -> None:
         import json
-        import os
         path = self._session_path(session.session_id)
         data = {
             "session_id": session.session_id,
@@ -250,13 +248,13 @@ class FileSessionStore(SessionStore):
         with open(path, "w") as f:
             json.dump(data, f)
 
-    async def load(self, session_id: str) -> Optional[AgentSession]:
+    async def load(self, session_id: str) -> AgentSession | None:
         import json
         import os
         path = self._session_path(session_id)
         if not os.path.exists(path):
             return None
-        with open(path, "r") as f:
+        with open(path) as f:
             data = json.load(f)
         session = AgentSession(
             session_id=data["session_id"],
@@ -285,7 +283,7 @@ class FileSessionStore(SessionStore):
             return True
         return False
 
-    async def list(self, agent_id: Optional[str] = None) -> list[str]:
+    async def list(self, agent_id: str | None = None) -> list[str]:
         import os
         sessions = []
         for filename in os.listdir(self.base_path):

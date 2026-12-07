@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class TraceEventType(Enum):
@@ -34,14 +34,14 @@ class TraceEventType(Enum):
 @dataclass
 class TraceEvent:
     """A single event in the execution trace."""
-    
+
     event_id: str
     event_type: TraceEventType
     timestamp: datetime
     data: dict[str, Any] = field(default_factory=dict)
-    parent_event_id: Optional[str] = None
-    duration_ms: Optional[float] = None
-    
+    parent_event_id: str | None = None
+    duration_ms: float | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "event_id": self.event_id,
@@ -51,13 +51,13 @@ class TraceEvent:
             "parent_event_id": self.parent_event_id,
             "duration_ms": self.duration_ms,
         }
-    
+
     @classmethod
     def create(
         cls,
         event_type: TraceEventType,
         data: dict[str, Any],
-        parent_event_id: Optional[str] = None,
+        parent_event_id: str | None = None,
     ) -> TraceEvent:
         return cls(
             event_id=str(uuid.uuid4()),
@@ -71,49 +71,49 @@ class TraceEvent:
 @dataclass
 class ExecutionTrace:
     """Complete execution trace for an autonomous agent run."""
-    
+
     trace_id: str
     agent_id: str
     session_id: str
     task: str
     start_time: datetime
-    end_time: Optional[datetime] = None
+    end_time: datetime | None = None
     events: list[TraceEvent] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
     _event_index: dict[str, int] = field(default_factory=dict, init=False)
-    
+
     def __post_init__(self):
         self._rebuild_index()
-    
+
     def _rebuild_index(self) -> None:
         self._event_index = {e.event_id: i for i, e in enumerate(self.events)}
-    
+
     def add_event(self, event: TraceEvent) -> None:
         """Add an event to the trace."""
         self.events.append(event)
         self._event_index[event.event_id] = len(self.events) - 1
-    
-    def get_event(self, event_id: str) -> Optional[TraceEvent]:
+
+    def get_event(self, event_id: str) -> TraceEvent | None:
         """Get an event by ID."""
         idx = self._event_index.get(event_id)
         if idx is not None:
             return self.events[idx]
         return None
-    
+
     def get_events_by_type(self, event_type: TraceEventType) -> list[TraceEvent]:
         """Get all events of a specific type."""
         return [e for e in self.events if e.event_type == event_type]
-    
+
     def get_child_events(self, parent_event_id: str) -> list[TraceEvent]:
         """Get all child events of a parent event."""
         return [e for e in self.events if e.parent_event_id == parent_event_id]
-    
-    def get_duration_ms(self) -> Optional[float]:
+
+    def get_duration_ms(self) -> float | None:
         """Get total trace duration in milliseconds."""
         if self.end_time:
             return (self.end_time - self.start_time).total_seconds() * 1000
         return None
-    
+
     def to_dict(self) -> dict[str, Any]:
         """Convert trace to dictionary."""
         return {
@@ -127,22 +127,22 @@ class ExecutionTrace:
             "events": [e.to_dict() for e in self.events],
             "metadata": self.metadata,
         }
-    
+
     def to_json(self, indent: int = 2) -> str:
         """Convert trace to JSON string."""
         return json.dumps(self.to_dict(), indent=indent)
-    
+
     def save_to_file(self, filepath: str) -> None:
         """Save trace to file."""
         with open(filepath, 'w') as f:
             f.write(self.to_json())
-    
+
     @classmethod
     def load_from_file(cls, filepath: str) -> ExecutionTrace:
         """Load trace from file."""
-        with open(filepath, 'r') as f:
+        with open(filepath) as f:
             data = json.load(f)
-        
+
         trace = cls(
             trace_id=data["trace_id"],
             agent_id=data["agent_id"],
@@ -152,7 +152,7 @@ class ExecutionTrace:
             end_time=datetime.fromisoformat(data["end_time"]) if data["end_time"] else None,
             metadata=data.get("metadata", {}),
         )
-        
+
         for event_data in data["events"]:
             event = TraceEvent(
                 event_id=event_data["event_id"],
@@ -163,19 +163,19 @@ class ExecutionTrace:
                 duration_ms=event_data.get("duration_ms"),
             )
             trace.events.append(event)
-        
+
         trace._rebuild_index()
         return trace
-    
+
     def summarize(self) -> dict[str, Any]:
         """Get a summary of the trace."""
         event_counts = {}
         for event in self.events:
             event_counts[event.event_type.value] = event_counts.get(event.event_type.value, 0) + 1
-        
+
         tool_events = self.get_events_by_type(TraceEventType.TOOL_CALLED)
         error_events = self.get_events_by_type(TraceEventType.ERROR)
-        
+
         return {
             "trace_id": self.trace_id,
             "agent_id": self.agent_id,
@@ -192,31 +192,31 @@ class ExecutionTrace:
 
 class TraceCollector:
     """Collects and manages traces for multiple runs."""
-    
+
     def __init__(self, max_traces: int = 1000):
         self.max_traces = max_traces
         self.traces: list[ExecutionTrace] = []
-    
+
     def add_trace(self, trace: ExecutionTrace) -> None:
         self.traces.append(trace)
         if len(self.traces) > self.max_traces:
             self.traces.pop(0)
-    
-    def get_trace(self, trace_id: str) -> Optional[ExecutionTrace]:
+
+    def get_trace(self, trace_id: str) -> ExecutionTrace | None:
         for trace in self.traces:
             if trace.trace_id == trace_id:
                 return trace
         return None
-    
+
     def get_traces_for_agent(self, agent_id: str) -> list[ExecutionTrace]:
         return [t for t in self.traces if t.agent_id == agent_id]
-    
+
     def get_traces_for_session(self, session_id: str) -> list[ExecutionTrace]:
         return [t for t in self.traces if t.session_id == session_id]
-    
+
     def clear(self) -> None:
         self.traces.clear()
-    
+
     def export_all(self, filepath: str) -> None:
         """Export all traces to a file."""
         data = [t.to_dict() for t in self.traces]

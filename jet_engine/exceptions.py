@@ -1,12 +1,12 @@
 """JET ENGINE exception hierarchy."""
 
-from typing import Any, Optional
+from typing import Any
 
 
 class JETEngineError(Exception):
     """Base exception for all JET ENGINE errors."""
 
-    def __init__(self, message: str, *, details: Optional[dict[str, Any]] = None):
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None):
         super().__init__(message)
         self.message = message
         self.details = details or {}
@@ -24,9 +24,9 @@ class ConfigurationError(JETEngineError):
         self,
         message: str,
         *,
-        config_path: Optional[str] = None,
-        field: Optional[str] = None,
-        details: Optional[dict[str, Any]] = None,
+        config_path: str | None = None,
+        field: str | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.config_path = config_path
@@ -40,10 +40,10 @@ class ProviderError(JETEngineError):
         self,
         message: str,
         *,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
-        status_code: Optional[int] = None,
-        details: Optional[dict[str, Any]] = None,
+        provider: str | None = None,
+        model: str | None = None,
+        status_code: int | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.provider = provider
@@ -64,10 +64,10 @@ class ProviderRateLimitError(ProviderError):
         self,
         message: str,
         *,
-        provider: Optional[str] = None,
-        model: Optional[str] = None,
-        retry_after: Optional[float] = None,
-        details: Optional[dict[str, Any]] = None,
+        provider: str | None = None,
+        model: str | None = None,
+        retry_after: float | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, provider=provider, model=model, details=details)
         self.retry_after = retry_after
@@ -98,9 +98,9 @@ class ToolError(JETEngineError):
         self,
         message: str,
         *,
-        tool_name: Optional[str] = None,
-        tool_args: Optional[dict[str, Any]] = None,
-        details: Optional[dict[str, Any]] = None,
+        tool_name: str | None = None,
+        tool_args: dict[str, Any] | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.tool_name = tool_name
@@ -120,12 +120,12 @@ class ToolExecutionError(ToolError):
         self,
         message: str,
         *,
-        tool_name: Optional[str] = None,
-        tool_args: Optional[dict[str, Any]] = None,
-        exit_code: Optional[int] = None,
-        stdout: Optional[str] = None,
-        stderr: Optional[str] = None,
-        details: Optional[dict[str, Any]] = None,
+        tool_name: str | None = None,
+        tool_args: dict[str, Any] | None = None,
+        exit_code: int | None = None,
+        stdout: str | None = None,
+        stderr: str | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, tool_name=tool_name, tool_args=tool_args, details=details)
         self.exit_code = exit_code
@@ -152,8 +152,8 @@ class MemoryError(JETEngineError):
         self,
         message: str,
         *,
-        memory_provider: Optional[str] = None,
-        details: Optional[dict[str, Any]] = None,
+        memory_provider: str | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.memory_provider = memory_provider
@@ -172,8 +172,8 @@ class SessionError(JETEngineError):
         self,
         message: str,
         *,
-        session_id: Optional[str] = None,
-        details: Optional[dict[str, Any]] = None,
+        session_id: str | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.session_id = session_id
@@ -192,9 +192,9 @@ class SecurityError(JETEngineError):
         self,
         message: str,
         *,
-        policy: Optional[str] = None,
-        resource: Optional[str] = None,
-        details: Optional[dict[str, Any]] = None,
+        policy: str | None = None,
+        resource: str | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.policy = policy
@@ -208,9 +208,9 @@ class ValidationError(JETEngineError):
         self,
         message: str,
         *,
-        field: Optional[str] = None,
+        field: str | None = None,
         value: Any = None,
-        details: Optional[dict[str, Any]] = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.field = field
@@ -230,8 +230,8 @@ class AgentRuntimeError(JETEngineError):
         self,
         message: str,
         *,
-        turn: Optional[int] = None,
-        details: Optional[dict[str, Any]] = None,
+        turn: int | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message, details=details)
         self.turn = turn

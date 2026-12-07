@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
-
-from ..telemetry import trace_event
+from typing import Any
 
 
 @dataclass
@@ -38,48 +37,48 @@ class SkillDependency:
 @dataclass
 class SkillDefinition:
     """Enhanced skill definition with full metadata."""
-    
+
     # Core identity
     skill_id: str  # Unique identifier (e.g., "jet-engine.market-analysis")
     name: str  # Human-readable name
     version: str  # Semantic version
-    
+
     # Description
     description: str
     long_description: str = ""
-    
+
     # Execution
-    function: Optional[Callable] = None
-    entry_point: Optional[str] = None  # Module:function for external skills
-    
+    function: Callable | None = None
+    entry_point: str | None = None  # Module:function for external skills
+
     # Parameters and returns
     parameters: list[SkillParameter] = field(default_factory=list)
     returns: str = "any"
-    input_schema: Optional[dict[str, Any]] = None  # JSON Schema
-    output_schema: Optional[dict[str, Any]] = None  # JSON Schema
-    
+    input_schema: dict[str, Any] | None = None  # JSON Schema
+    output_schema: dict[str, Any] | None = None  # JSON Schema
+
     # Requirements
     required_tools: list[str] = field(default_factory=list)
     required_permissions: list[SkillPermission] = field(default_factory=list)
     dependencies: list[SkillDependency] = field(default_factory=list)
-    
+
     # Agent restrictions
     allowed_agents: list[str] = field(default_factory=list)  # Empty = all agents
     denied_agents: list[str] = field(default_factory=list)
-    
+
     # Metadata
     category: str = "general"
     author: str = ""
     tags: list[str] = field(default_factory=list)
     enabled: bool = True
     metadata: dict[str, Any] = field(default_factory=dict)
-    
+
     # Lifecycle hooks
-    on_install: Optional[Callable] = None
-    on_uninstall: Optional[Callable] = None
-    on_enable: Optional[Callable] = None
-    on_disable: Optional[Callable] = None
-    
+    on_install: Callable | None = None
+    on_uninstall: Callable | None = None
+    on_enable: Callable | None = None
+    on_disable: Callable | None = None
+
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -118,7 +117,7 @@ class SkillDefinition:
             "enabled": self.enabled,
             "metadata": self.metadata,
         }
-    
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SkillDefinition:
         """Create from dictionary."""
@@ -149,39 +148,39 @@ class SkillDefinition:
             enabled=data.get("enabled", True),
             metadata=data.get("metadata", {}),
         )
-    
+
     def is_available_for_agent(self, agent_id: str) -> bool:
         """Check if skill is available for an agent."""
         if not self.enabled:
             return False
-        
+
         if self.denied_agents and agent_id in self.denied_agents:
             return False
-        
+
         if self.allowed_agents and agent_id not in self.allowed_agents:
             return False
-        
+
         return True
-    
+
     def validate(self) -> list[str]:
         """Validate skill definition. Returns list of errors."""
         errors = []
-        
+
         if not self.skill_id:
             errors.append("skill_id is required")
-        
+
         if not self.name:
             errors.append("name is required")
-        
+
         if not self.version:
             errors.append("version is required")
-        
+
         if not self.description:
             errors.append("description is required")
-        
+
         if not self.function and not self.entry_point:
             errors.append("Either function or entry_point must be provided")
-        
+
         # Validate version format (basic semver)
         parts = self.version.split(".")
         if len(parts) != 3:
@@ -191,5 +190,5 @@ class SkillDefinition:
                 [int(p) for p in parts]
             except ValueError:
                 errors.append("version parts must be integers")
-        
+
         return errors

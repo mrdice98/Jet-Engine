@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from typing import Any, AsyncIterator, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -25,13 +26,13 @@ class AnthropicProvider(BaseProvider):
     def __init__(
         self,
         name: str = "anthropic",
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
-        organization: Optional[str] = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        organization: str | None = None,
         timeout: float = 60.0,
         max_retries: int = 3,
-        extra_headers: Optional[dict[str, str]] = None,
-        extra_params: Optional[dict[str, Any]] = None,
+        extra_headers: dict[str, str] | None = None,
+        extra_params: dict[str, Any] | None = None,
     ):
         if base_url is None:
             base_url = "https://api.anthropic.com/v1"
@@ -49,7 +50,7 @@ class AnthropicProvider(BaseProvider):
             extra_params=extra_params,
         )
 
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         self._default_models = [
             "claude-3-5-sonnet-20241022",
             "claude-3-5-haiku-20241022",
@@ -87,7 +88,7 @@ class AnthropicProvider(BaseProvider):
             )
         return self._client
 
-    def _convert_messages(self, messages: list[ChatMessage]) -> tuple[Optional[str], list[dict[str, Any]]]:
+    def _convert_messages(self, messages: list[ChatMessage]) -> tuple[str | None, list[dict[str, Any]]]:
         """Convert internal message format to Anthropic format.
         
         Returns (system_prompt, messages)
@@ -115,7 +116,6 @@ class AnthropicProvider(BaseProvider):
                         url = img.get("image_url", {}).get("url", "")
                         if url.startswith("data:"):
                             # Extract base64 data
-                            import base64
                             header, data = url.split(",", 1)
                             mime_type = header.split(";")[0].split(":")[1]
                             content.append({
@@ -169,7 +169,7 @@ class AnthropicProvider(BaseProvider):
 
         return system_prompt, result
 
-    def _convert_tools(self, tools: Optional[list[ToolDefinition]]) -> Optional[list[dict[str, Any]]]:
+    def _convert_tools(self, tools: list[ToolDefinition] | None) -> list[dict[str, Any]] | None:
         """Convert internal tool format to Anthropic format."""
         if not tools:
             return None

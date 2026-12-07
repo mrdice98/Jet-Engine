@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class MemoryType(Enum):
@@ -28,9 +28,9 @@ class MemoryEntry:
     metadata: dict[str, Any] = field(default_factory=dict)
     tags: list[str] = field(default_factory=list)
     importance: float = 1.0
-    created_at: datetime = field(default_factory=datetime.utcnow)
-    updated_at: datetime = field(default_factory=datetime.utcnow)
-    expires_at: Optional[datetime] = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    expires_at: datetime | None = None
     namespace: str = "global"
     agent_id: str = "unknown"
 
@@ -51,7 +51,7 @@ class MemoryEntry:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "MemoryEntry":
+    def from_dict(cls, data: dict[str, Any]) -> MemoryEntry:
         """Create from dictionary."""
         return cls(
             memory_id=data["memory_id"],
@@ -77,7 +77,7 @@ class MemoryStore(ABC):
         pass
 
     @abstractmethod
-    async def get(self, memory_id: str) -> Optional[MemoryEntry]:
+    async def get(self, memory_id: str) -> MemoryEntry | None:
         """Get a memory entry by ID."""
         pass
 
@@ -96,7 +96,7 @@ class MemoryStore(ABC):
         self,
         query: str,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 10,
         min_importance: float = 0.0,
     ) -> list[MemoryEntry]:
@@ -107,7 +107,7 @@ class MemoryStore(ABC):
     async def list_entries(
         self,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[MemoryEntry]:
@@ -135,12 +135,12 @@ class InMemoryMemoryStore(MemoryStore):
         self._entries[entry.memory_id] = entry
         return entry.memory_id
 
-    async def get(self, memory_id: str) -> Optional[MemoryEntry]:
+    async def get(self, memory_id: str) -> MemoryEntry | None:
         return self._entries.get(memory_id)
 
     async def update(self, entry: MemoryEntry) -> bool:
         if entry.memory_id in self._entries:
-            entry.updated_at = datetime.utcnow()
+            entry.updated_at = datetime.now(UTC)
             self._entries[entry.memory_id] = entry
             return True
         return False
@@ -155,7 +155,7 @@ class InMemoryMemoryStore(MemoryStore):
         self,
         query: str,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 10,
         min_importance: float = 0.0,
     ) -> list[MemoryEntry]:
@@ -176,7 +176,7 @@ class InMemoryMemoryStore(MemoryStore):
     async def list_entries(
         self,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[MemoryEntry]:
@@ -205,15 +205,15 @@ class MemoryManager:
 
     def __init__(
         self,
-        store: Optional[MemoryStore] = None,
-        config: Optional[dict[str, Any]] = None,
+        store: MemoryStore | None = None,
+        config: dict[str, Any] | None = None,
     ):
         from jet_engine.config import MemoryConfig
-        
+
         if isinstance(store, MemoryConfig):
             config = store
             store = None
-        
+
         self.store = store or InMemoryMemoryStore()
         self.config = config or {}
 
@@ -223,8 +223,8 @@ class MemoryManager:
         memory_type: MemoryType = MemoryType.CONTEXT,
         namespace: str = "global",
         agent_id: str = "unknown",
-        metadata: Optional[dict[str, Any]] = None,
-        tags: Optional[list[str]] = None,
+        metadata: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
         importance: float = 1.0,
     ) -> str:
         """Add a new memory entry."""
@@ -246,7 +246,7 @@ class MemoryManager:
         content: str,
         namespace: str = "global",
         agent_id: str = "unknown",
-        tags: Optional[list[str]] = None,
+        tags: list[str] | None = None,
         importance: float = 1.0,
     ) -> str:
         """Add a semantic fact."""
@@ -264,7 +264,7 @@ class MemoryManager:
         content: str,
         namespace: str = "global",
         agent_id: str = "unknown",
-        tags: Optional[list[str]] = None,
+        tags: list[str] | None = None,
         importance: float = 1.0,
     ) -> str:
         """Add an episodic memory."""
@@ -277,7 +277,7 @@ class MemoryManager:
             importance=importance,
         )
 
-    async def get_memory(self, memory_id: str) -> Optional[MemoryEntry]:
+    async def get_memory(self, memory_id: str) -> MemoryEntry | None:
         """Get a memory entry by ID."""
         return await self.store.get(memory_id)
 
@@ -289,7 +289,7 @@ class MemoryManager:
         self,
         query: str,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 10,
         min_importance: float = 0.0,
     ) -> list[MemoryEntry]:
@@ -332,7 +332,7 @@ class MemoryManager:
     async def list_memories(
         self,
         namespace: str = "global",
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[MemoryEntry]:

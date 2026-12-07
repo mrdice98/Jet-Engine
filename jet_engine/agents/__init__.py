@@ -1,46 +1,41 @@
 """Agent Communication - Inter-agent communication and delegation."""
 
+from .audit import (
+    AuditEntry,
+    AuditEventType,
+    DelegationAudit,
+    create_delegation_audit,
+)
+from .communicator import (
+    AgentCommunicator,
+    AgentMessage,
+    MessagePriority,
+    MessageType,
+    create_agent_communicator,
+)
+from .delegation import (
+    DelegationManager,
+    DelegationStatus,
+    DelegationTask,
+    Workflow,
+    WorkflowExecutor,
+    WorkflowStep,
+)
+from .loop_prevention import (
+    DelegationEdge,
+    LoopPrevention,
+)
+from .permissions import (
+    DelegationPermission,
+    DelegationPermissions,
+    DelegationPolicy,
+    create_default_permissions,
+)
 from .registry import (
     AgentCapability,
     AgentInfo,
     AgentRegistry,
     create_agent_registry,
-)
-
-from .communicator import (
-    AgentMessage,
-    MessageType,
-    MessagePriority,
-    AgentCommunicator,
-    create_agent_communicator,
-)
-
-from .permissions import (
-    DelegationPermission,
-    DelegationPolicy,
-    DelegationPermissions,
-    create_default_permissions,
-)
-
-from .loop_prevention import (
-    LoopPrevention,
-    DelegationEdge,
-)
-
-from .audit import (
-    DelegationAudit,
-    AuditEntry,
-    AuditEventType,
-    create_delegation_audit,
-)
-
-from .delegation import (
-    DelegationStatus,
-    DelegationTask,
-    DelegationManager,
-    Workflow,
-    WorkflowStep,
-    WorkflowExecutor,
 )
 
 __all__ = [

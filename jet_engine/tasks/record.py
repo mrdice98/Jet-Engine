@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class TaskState(Enum):
@@ -32,54 +31,54 @@ class TaskPriority(Enum):
 @dataclass
 class TaskRecord:
     """Persistent task record."""
-    
+
     task_id: str
     name: str
     agent_id: str
     session_id: str
-    
+
     # Task definition
     function: str  # Module:function or serialized callable
     args: tuple = field(default_factory=tuple)
     kwargs: dict[str, Any] = field(default_factory=dict)
-    
+
     # Execution state
     state: TaskState = TaskState.CREATED
     priority: TaskPriority = TaskPriority.NORMAL
-    
+
     # Progress
     progress: float = 0.0  # 0.0 to 1.0
     progress_message: str = ""
-    
+
     # Results
     result: Any = None
-    error: Optional[str] = None
-    error_traceback: Optional[str] = None
-    
+    error: str | None = None
+    error_traceback: str | None = None
+
     # Retry policy
     max_retries: int = 3
     retry_count: int = 0
     retry_delay: float = 1.0  # Base delay in seconds
     retry_backoff: float = 2.0  # Exponential backoff multiplier
-    
+
     # Checkpointing
     checkpoint_data: dict[str, Any] = field(default_factory=dict)
-    last_checkpoint: Optional[datetime] = None
+    last_checkpoint: datetime | None = None
     checkpoint_interval: float = 30.0  # Seconds
-    
+
     # Idempotency
-    idempotency_key: Optional[str] = None
-    
+    idempotency_key: str | None = None
+
     # Timing
     created_at: datetime = field(default_factory=datetime.utcnow)
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     updated_at: datetime = field(default_factory=datetime.utcnow)
-    
+
     # Metadata
     metadata: dict[str, Any] = field(default_factory=dict)
     tags: list[str] = field(default_factory=list)
-    
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
         return {
@@ -112,7 +111,7 @@ class TaskRecord:
             "metadata": self.metadata,
             "tags": self.tags,
         }
-    
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TaskRecord:
         """Deserialize from dictionary."""
@@ -146,18 +145,18 @@ class TaskRecord:
             metadata=data.get("metadata", {}),
             tags=data.get("tags", []),
         )
-    
+
     def can_retry(self) -> bool:
         """Check if task can be retried."""
         return (
             self.retry_count < self.max_retries and
-            self.state in (TaskState.FAILED, TaskState.RETRYING)
+            self.state in (TaskState.RUNNING, TaskState.FAILED, TaskState.RETRYING)
         )
-    
+
     def get_next_retry_delay(self) -> float:
         """Get delay before next retry."""
         return self.retry_delay * (self.retry_backoff ** self.retry_count)
-    
+
     def is_terminal(self) -> bool:
         """Check if task is in a terminal state."""
         return self.state in (
@@ -165,11 +164,11 @@ class TaskRecord:
             TaskState.FAILED,
             TaskState.CANCELLED,
         )
-    
-    def duration_seconds(self) -> Optional[float]:
+
+    def duration_seconds(self) -> float | None:
         """Get task duration in seconds."""
         if self.started_at and self.completed_at:
             return (self.completed_at - self.started_at).total_seconds()
         if self.started_at:
-            return (datetime.utcnow() - self.started_at).total_seconds()
+            return (datetime.now(UTC) - self.started_at).total_seconds()
         return None

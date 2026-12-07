@@ -9,11 +9,9 @@ import hashlib
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
 from threading import Lock
 
 from ..telemetry import get_logger, trace_event
-
 
 logger = get_logger(__name__)
 
@@ -21,32 +19,32 @@ logger = get_logger(__name__)
 @dataclass
 class APIKey:
     """Represents an API key with metadata."""
-    
+
     key_hash: str  # SHA256 hash of the key
     name: str
     created_at: float
-    expires_at: Optional[float] = None
+    expires_at: float | None = None
     revoked: bool = False
-    last_used: Optional[float] = None
+    last_used: float | None = None
     usage_count: int = 0
-    scopes: Set[str] = field(default_factory=set)
-    metadata: Dict[str, str] = field(default_factory=dict)
+    scopes: set[str] = field(default_factory=set)
+    metadata: dict[str, str] = field(default_factory=dict)
 
 
 class APIKeyManager:
     """Manages API keys with generation, validation, rotation, and revocation."""
-    
+
     def __init__(self):
-        self._keys: Dict[str, APIKey] = {}  # key_hash -> APIKey
-        self._key_to_name: Dict[str, str] = {}  # key_hash -> name (for lookups)
+        self._keys: dict[str, APIKey] = {}  # key_hash -> APIKey
+        self._key_to_name: dict[str, str] = {}  # key_hash -> name (for lookups)
         self._lock = Lock()
-    
+
     def generate_key(
         self,
         name: str,
-        expires_in: Optional[int] = None,
-        scopes: Optional[List[str]] = None,
-        metadata: Optional[Dict[str, str]] = None,
+        expires_in: int | None = None,
+        scopes: list[str] | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> str:
         """Generate a new API key.
         
@@ -62,10 +60,10 @@ class APIKeyManager:
         # Generate a secure random key
         raw_key = f"jet_{secrets.token_urlsafe(32)}"
         key_hash = self._hash_key(raw_key)
-        
+
         now = time.time()
         expires_at = now + expires_in if expires_in else None
-        
+
         api_key = APIKey(
             key_hash=key_hash,
             name=name,
@@ -74,17 +72,17 @@ class APIKeyManager:
             scopes=set(scopes) if scopes else set(),
             metadata=metadata or {},
         )
-        
+
         with self._lock:
             self._keys[key_hash] = api_key
             self._key_to_name[key_hash] = name
-        
+
         logger.info(f"Generated API key: {name}")
         trace_event("api_key.generated", name=name, expires_at=expires_at)
-        
+
         return raw_key
-    
-    def validate_key(self, raw_key: str) -> Optional[APIKey]:
+
+    def validate_key(self, raw_key: str) -> APIKey | None:
         """Validate an API key and return its metadata if valid.
         
         Args:
@@ -94,29 +92,29 @@ class APIKeyManager:
             APIKey metadata if valid, None otherwise
         """
         key_hash = self._hash_key(raw_key)
-        
+
         with self._lock:
             api_key = self._keys.get(key_hash)
-            
+
             if not api_key:
                 trace_event("api_key.invalid", key_hash=key_hash[:8])
                 return None
-            
+
             if api_key.revoked:
                 trace_event("api_key.revoked", name=api_key.name)
                 return None
-            
+
             if api_key.expires_at and time.time() > api_key.expires_at:
                 trace_event("api_key.expired", name=api_key.name)
                 return None
-            
+
             # Update usage stats
             api_key.last_used = time.time()
             api_key.usage_count += 1
-            
+
             trace_event("api_key.validated", name=api_key.name)
             return api_key
-    
+
     def revoke_key(self, raw_key: str) -> bool:
         """Revoke an API key.
         
@@ -127,17 +125,17 @@ class APIKeyManager:
             True if key was found and revoked, False otherwise
         """
         key_hash = self._hash_key(raw_key)
-        
+
         with self._lock:
             api_key = self._keys.get(key_hash)
             if not api_key:
                 return False
-            
+
             api_key.revoked = True
             logger.info(f"Revoked API key: {api_key.name}")
             trace_event("api_key.revoked", name=api_key.name)
             return True
-    
+
     def revoke_key_by_name(self, name: str) -> bool:
         """Revoke an API key by its name.
         
@@ -155,8 +153,8 @@ class APIKeyManager:
                     trace_event("api_key.revoked", name=name)
                     return True
         return False
-    
-    def rotate_key(self, raw_key: str, expires_in: Optional[int] = None) -> Optional[str]:
+
+    def rotate_key(self, raw_key: str, expires_in: int | None = None) -> str | None:
         """Rotate an API key - revoke old and generate new one with same name/scopes.
         
         Args:
@@ -167,20 +165,20 @@ class APIKeyManager:
             New plaintext API key if successful, None otherwise
         """
         key_hash = self._hash_key(raw_key)
-        
+
         with self._lock:
             api_key = self._keys.get(key_hash)
             if not api_key or api_key.revoked:
                 return None
-            
+
             # Capture current properties
             name = api_key.name
             scopes = api_key.scopes
             metadata = api_key.metadata
-            
+
             # Revoke old key
             api_key.revoked = True
-        
+
         # Generate new key with same properties
         return self.generate_key(
             name=name,
@@ -188,8 +186,8 @@ class APIKeyManager:
             scopes=list(scopes),
             metadata=metadata,
         )
-    
-    def list_keys(self, include_revoked: bool = False) -> List[Dict[str, any]]:
+
+    def list_keys(self, include_revoked: bool = False) -> list[dict[str, any]]:
         """List all API keys (without exposing the actual keys).
         
         Args:
@@ -214,8 +212,8 @@ class APIKeyManager:
                     "metadata": api_key.metadata,
                 })
             return result
-    
-    def get_key_info(self, raw_key: str) -> Optional[Dict[str, any]]:
+
+    def get_key_info(self, raw_key: str) -> dict[str, any] | None:
         """Get information about a specific key.
         
         Args:
@@ -225,12 +223,12 @@ class APIKeyManager:
             Key metadata if found, None otherwise
         """
         key_hash = self._hash_key(raw_key)
-        
+
         with self._lock:
             api_key = self._keys.get(key_hash)
             if not api_key:
                 return None
-            
+
             return {
                 "name": api_key.name,
                 "created_at": api_key.created_at,
@@ -241,7 +239,7 @@ class APIKeyManager:
                 "scopes": list(api_key.scopes),
                 "metadata": api_key.metadata,
             }
-    
+
     def cleanup_expired(self) -> int:
         """Remove expired and revoked keys from storage.
         
@@ -250,22 +248,22 @@ class APIKeyManager:
         """
         now = time.time()
         removed = 0
-        
+
         with self._lock:
             to_remove = []
             for key_hash, api_key in self._keys.items():
                 if api_key.revoked or (api_key.expires_at and now > api_key.expires_at):
                     to_remove.append(key_hash)
-            
+
             for key_hash in to_remove:
                 name = self._keys[key_hash].name
                 del self._keys[key_hash]
                 del self._key_to_name[key_hash]
                 removed += 1
                 logger.info(f"Cleaned up API key: {name}")
-        
+
         return removed
-    
+
     @staticmethod
     def _hash_key(raw_key: str) -> str:
         """Hash an API key using SHA256."""
@@ -273,7 +271,7 @@ class APIKeyManager:
 
 
 # Global key manager instance
-_key_manager: Optional[APIKeyManager] = None
+_key_manager: APIKeyManager | None = None
 
 
 def get_key_manager() -> APIKeyManager:

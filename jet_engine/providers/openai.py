@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, AsyncIterator, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 
@@ -26,13 +27,13 @@ class OpenAIProvider(BaseProvider):
     def __init__(
         self,
         name: str = "openai",
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
-        organization: Optional[str] = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        organization: str | None = None,
         timeout: float = 60.0,
         max_retries: int = 3,
-        extra_headers: Optional[dict[str, str]] = None,
-        extra_params: Optional[dict[str, Any]] = None,
+        extra_headers: dict[str, str] | None = None,
+        extra_params: dict[str, Any] | None = None,
     ):
         # Default to OpenAI API if not specified
         if base_url is None:
@@ -51,7 +52,7 @@ class OpenAIProvider(BaseProvider):
             extra_params=extra_params,
         )
 
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         self._default_models = [
             "gpt-4o",
             "gpt-4o-mini",
@@ -137,7 +138,7 @@ class OpenAIProvider(BaseProvider):
 
         return result
 
-    def _convert_tools(self, tools: Optional[list[ToolDefinition]]) -> Optional[list[dict[str, Any]]]:
+    def _convert_tools(self, tools: list[ToolDefinition] | None) -> list[dict[str, Any]] | None:
         """Convert internal tool format to OpenAI format."""
         if not tools:
             return None

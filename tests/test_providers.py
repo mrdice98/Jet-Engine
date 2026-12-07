@@ -214,7 +214,7 @@ class TestOpenAIProvider:
     @pytest.mark.asyncio
     async def test_openai_streaming_structure(self):
         """Test OpenAI streaming structure."""
-        provider = create_provider_from_config("openai", {"api_key": "test-key"})
+        provider = await create_provider_from_config("openai", {"api_key": "test-key"})
         
         # This tests the internal streaming parser logic
         # We can't easily test without a real server, but we verify structure

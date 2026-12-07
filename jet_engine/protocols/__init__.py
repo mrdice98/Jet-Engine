@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
@@ -42,7 +42,7 @@ class ProtocolMessage:
     protocol_version: ProtocolVersion = ProtocolVersion.V1
     source_agent_id: str = ""
     target_agent_id: str = ""
-    correlation_id: Optional[str] = None
+    correlation_id: str | None = None
     payload: dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
     timestamp: datetime = field(default_factory=datetime.utcnow)
@@ -73,7 +73,7 @@ class ProtocolMessage:
             correlation_id=data.get("correlation_id"),
             payload=data.get("payload", {}),
             metadata=data.get("metadata", {}),
-            timestamp=datetime.fromisoformat(data["timestamp"]) if data.get("timestamp") else datetime.utcnow(),
+            timestamp=datetime.fromisoformat(data["timestamp"]) if data.get("timestamp") else datetime.now(UTC),
         )
 
     def create_response(
@@ -118,7 +118,7 @@ class ProtocolHandler:
         """Register a message handler."""
         self._handlers[message_type] = handler
 
-    async def handle(self, message: ProtocolMessage) -> Optional[ProtocolMessage]:
+    async def handle(self, message: ProtocolMessage) -> ProtocolMessage | None:
         """Handle an incoming message."""
         trace_event("protocol.received", message_type=message.message_type.value, source=message.source_agent_id)
 
@@ -176,7 +176,7 @@ class AgentProtocol:
         try:
             response = await asyncio.wait_for(future, timeout=timeout)
             return response
-        except asyncio.TimeoutError:
+        except TimeoutError:
             del self._pending_requests[message.message_id]
             raise TimeoutError(f"Request to {target_agent_id} timed out")
         except Exception:

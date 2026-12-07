@@ -11,9 +11,10 @@ Provides schema-driven configuration with support for:
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
 import yaml
 
 try:
@@ -29,10 +30,10 @@ class ProviderConfig:
     """Configuration for a single LLM provider."""
 
     name: str
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None
-    organization: Optional[str] = None
-    default_model: Optional[str] = None
+    api_key: str | None = None
+    base_url: str | None = None
+    organization: str | None = None
+    default_model: str | None = None
     models: list[str] = field(default_factory=list)
     timeout: float = 60.0
     max_retries: int = 3
@@ -50,7 +51,7 @@ class ProviderConfig:
                 api_key = os.environ.get(api_key_env)
             else:
                 api_key = os.environ.get(f"JET_{name.upper()}_API_KEY")
-        
+
         return cls(
             name=name,
             api_key=api_key,
@@ -123,12 +124,12 @@ class MemoryConfig:
 
     provider: str = "sqlite"
     namespace: str = "default"
-    connection_string: Optional[str] = None
+    connection_string: str | None = None
     max_context_tokens: int = 8000
     auto_summarize: bool = True
-    summarization_model: Optional[str] = None
+    summarization_model: str | None = None
     retention_days: int = 90
-    embedding_model: Optional[str] = None
+    embedding_model: str | None = None
     extra_config: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -166,12 +167,12 @@ class LoggingConfig:
     level: str = "INFO"
     format: str = "json"
     output: str = "stdout"
-    file_path: Optional[str] = None
+    file_path: str | None = None
     max_file_size_mb: int = 100
     backup_count: int = 5
     redact_secrets: bool = True
     telemetry_enabled: bool = False
-    telemetry_endpoint: Optional[str] = None
+    telemetry_endpoint: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> LoggingConfig:
@@ -248,7 +249,7 @@ class SessionConfig:
     """Configuration for session persistence."""
 
     storage_backend: str = "sqlite"
-    connection_string: Optional[str] = None
+    connection_string: str | None = None
     auto_save: bool = True
     save_interval_seconds: int = 30
     max_history_tokens: int = 100000
@@ -285,7 +286,7 @@ class AgentConfig:
     description: str = ""
     system_instructions: str = ""
     default_provider: str = "openai"
-    default_model: Optional[str] = None
+    default_model: str | None = None
     providers: dict[str, ProviderConfig] = field(default_factory=dict)
     tools: ToolConfig = field(default_factory=ToolConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
@@ -335,7 +336,7 @@ class AgentConfig:
             "metadata": self.metadata,
         }
 
-    def get_provider(self, name: Optional[str] = None) -> ProviderConfig:
+    def get_provider(self, name: str | None = None) -> ProviderConfig:
         """Get provider configuration by name."""
         provider_name = name or self.default_provider
         if provider_name not in self.providers:
@@ -439,7 +440,7 @@ class ContextConfig:
     max_tokens: int = 8000
     reserved_tokens: int = 500
     compression_strategy: str = "auto"
-    summarization_model: Optional[str] = None
+    summarization_model: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ContextConfig:
@@ -464,7 +465,7 @@ class OrchestratorConfig:
     """Configuration for the orchestrator."""
 
     max_turns: int = 10
-    max_tokens: Optional[int] = None
+    max_tokens: int | None = None
     temperature: float = 0.7
     enable_tool_calling: bool = True
     tool_timeout: float = 30.0
@@ -500,7 +501,7 @@ def create_agent_config(
     name: str,
     system_instructions: str,
     default_provider: str = "openai",
-    default_model: Optional[str] = None,
+    default_model: str | None = None,
     **kwargs,
 ) -> AgentConfig:
     """Create a basic agent configuration programmatically."""

@@ -5,19 +5,19 @@ FastAPI-based REST API for agent management and execution.
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, Request, Header
+from typing import Any, Dict, List, Optional
+
+import uvicorn
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
-from typing import Any, Optional, List, Dict
-import uvicorn
 
 from ..agent import Agent, AgentResponse
 from ..config import AgentConfig, load_config
 from ..core import Orchestrator, create_orchestrator
 from ..telemetry import get_logger, trace_event
-from .auth import APIKeyManager, get_key_manager, APIKey
-
+from .auth import APIKey, APIKeyManager, get_key_manager
 
 logger = get_logger(__name__)
 
@@ -27,7 +27,7 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 async def get_api_key(
     request: Request,
-    x_api_key: Optional[str] = Depends(api_key_header),
+    x_api_key: str | None = Depends(api_key_header),
 ) -> APIKey:
     """Validate API key from header.
     
@@ -36,37 +36,37 @@ async def get_api_key(
     # Skip auth for health check
     if request.url.path == "/health":
         return None
-    
+
     if not x_api_key:
         trace_event("api.auth.missing_key", path=request.url.path)
         raise HTTPException(
             status_code=401,
             detail="Missing API key. Provide X-API-Key header.",
         )
-    
+
     key_manager = get_key_manager()
     api_key = key_manager.validate_key(x_api_key)
-    
+
     if not api_key:
         trace_event("api.auth.invalid_key", path=request.url.path)
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired API key.",
         )
-    
+
     return api_key
 
 
-def require_scopes(required_scopes: List[str]):
+def require_scopes(required_scopes: list[str]):
     """Dependency factory for scope-based authorization."""
     async def check_scopes(api_key: APIKey = Depends(get_api_key)) -> APIKey:
         if api_key is None:
             return None  # Public endpoint
-        
+
         missing = set(required_scopes) - api_key.scopes
         if missing:
-            trace_event("api.auth.insufficient_scope", 
-                       required=list(required_scopes), 
+            trace_event("api.auth.insufficient_scope",
+                       required=list(required_scopes),
                        has=list(api_key.scopes))
             raise HTTPException(
                 status_code=403,
@@ -82,34 +82,34 @@ class AgentCreateRequest(BaseModel):
     name: str
     system_instructions: str
     default_provider: str = "openai"
-    default_model: Optional[str] = None
-    config: Optional[Dict[str, Any]] = None
+    default_model: str | None = None
+    config: dict[str, Any] | None = None
 
 
 class AgentRunRequest(BaseModel):
     message: str
-    session_id: Optional[str] = None
-    model: Optional[str] = None
-    provider: Optional[str] = None
-    temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
-    max_tokens: Optional[int] = Field(default=None, ge=1)
+    session_id: str | None = None
+    model: str | None = None
+    provider: str | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    max_tokens: int | None = Field(default=None, ge=1)
     stream: bool = False
-    tools: Optional[List[Dict[str, Any]]] = None
+    tools: list[dict[str, Any]] | None = None
 
 
 class AgentRunResponse(BaseModel):
     content: str
     model: str
     provider: str
-    usage: Optional[Dict[str, int]] = None
-    metadata: Dict[str, Any] = {}
-    session_id: Optional[str] = None
+    usage: dict[str, int] | None = None
+    metadata: dict[str, Any] = {}
+    session_id: str | None = None
 
 
 class SessionCreateRequest(BaseModel):
     agent_id: str
-    session_id: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    session_id: str | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class SessionResponse(BaseModel):
@@ -128,7 +128,7 @@ class HealthResponse(BaseModel):
 
 
 # Global orchestrator
-_orchestrator: Optional[Orchestrator] = None
+_orchestrator: Orchestrator | None = None
 
 
 def get_orchestrator() -> Orchestrator:
@@ -176,9 +176,9 @@ def create_app() -> FastAPI:
     async def create_api_key(
         request: Request,
         name: str,
-        expires_in: Optional[int] = None,
-        scopes: Optional[List[str]] = None,
-        metadata: Optional[Dict[str, str]] = None,
+        expires_in: int | None = None,
+        scopes: list[str] | None = None,
+        metadata: dict[str, str] | None = None,
     ):
         """Generate a new API key."""
         key_manager = get_key_manager()
@@ -206,7 +206,7 @@ def create_app() -> FastAPI:
         return {"status": "revoked", "name": name}
 
     @app.post("/auth/keys/rotate", dependencies=[Depends(require_scopes(["admin"]))])
-    async def rotate_api_key(name: str, expires_in: Optional[int] = None):
+    async def rotate_api_key(name: str, expires_in: int | None = None):
         """Rotate an API key - revoke old and generate new one with same properties."""
         key_manager = get_key_manager()
         # Need to find the key by name first
@@ -214,13 +214,13 @@ def create_app() -> FastAPI:
         key_info = next((k for k in keys if k["name"] == name), None)
         if not key_info:
             raise HTTPException(status_code=404, detail="Key not found")
-        
+
         # For rotation, we need the raw key - this is a limitation
         # In practice, admin would provide the current key or we'd store a way to rotate
         raise HTTPException(status_code=501, detail="Rotation requires current key. Use /auth/keys/revoke and create new.")
 
     # Agent management - PROTECTED (require agent:read scope)
-    @app.post("/agents", response_model=Dict[str, str], dependencies=[Depends(require_scopes(["agent:write"]))])
+    @app.post("/agents", response_model=dict[str, str], dependencies=[Depends(require_scopes(["agent:write"]))])
     async def create_agent(request: AgentCreateRequest, orchestrator: Orchestrator = Depends(get_orchestrator)):
         try:
             agent = await orchestrator.create_agent(
@@ -238,7 +238,7 @@ def create_app() -> FastAPI:
             logger.error(f"Failed to create agent: {e}")
             raise HTTPException(status_code=400, detail=str(e))
 
-    @app.get("/agents", response_model=List[str], dependencies=[Depends(require_scopes(["agent:read"]))])
+    @app.get("/agents", response_model=list[str], dependencies=[Depends(require_scopes(["agent:read"]))])
     async def list_agents(orchestrator: Orchestrator = Depends(get_orchestrator)):
         return orchestrator.list_agents()
 
@@ -301,7 +301,7 @@ def create_app() -> FastAPI:
         orchestrator: Orchestrator = Depends(get_orchestrator),
     ):
         from fastapi.responses import StreamingResponse
-        
+
         agent = orchestrator.get_agent(agent_id)
         if not agent:
             raise HTTPException(status_code=404, detail="Agent not found")

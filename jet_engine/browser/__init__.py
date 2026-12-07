@@ -18,9 +18,9 @@ class BrowserConfig:
     headless: bool = True
     viewport_width: int = 1280
     viewport_height: int = 720
-    user_agent: Optional[str] = None
+    user_agent: str | None = None
     timeout: int = 30000
-    proxy: Optional[str] = None
+    proxy: str | None = None
 
 
 @dataclass
@@ -38,10 +38,10 @@ class BrowserSession:
 class Browser:
     """Browser automation interface."""
 
-    def __init__(self, config: Optional[BrowserConfig] = None):
+    def __init__(self, config: BrowserConfig | None = None):
         self.config = config or BrowserConfig()
         self._driver = None
-        self._session: Optional[BrowserSession] = None
+        self._session: BrowserSession | None = None
 
     async def start(self) -> BrowserSession:
         """Start browser session."""
@@ -81,17 +81,17 @@ class Browser:
         trace_event("browser.get_text", selector=selector)
         return ""
 
-    async def get_attribute(self, selector: str, attribute: str) -> Optional[str]:
+    async def get_attribute(self, selector: str, attribute: str) -> str | None:
         """Get attribute of an element."""
         trace_event("browser.get_attribute", selector=selector, attribute=attribute)
         return None
 
-    async def wait_for_selector(self, selector: str, timeout: Optional[int] = None) -> bool:
+    async def wait_for_selector(self, selector: str, timeout: int | None = None) -> bool:
         """Wait for an element to appear."""
         trace_event("browser.wait_for_selector", selector=selector)
         return True
 
-    async def screenshot(self, path: Optional[str] = None) -> bytes:
+    async def screenshot(self, path: str | None = None) -> bytes:
         """Take a screenshot."""
         trace_event("browser.screenshot", session_id=self._session.session_id if self._session else None)
         return b""
@@ -120,7 +120,7 @@ class Browser:
 class BrowserTool:
     """Browser automation as a tool."""
 
-    def __init__(self, browser: Optional[Browser] = None):
+    def __init__(self, browser: Browser | None = None):
         self.browser = browser or Browser()
 
     async def execute(self, action: str, **kwargs) -> Any:

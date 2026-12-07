@@ -6,7 +6,7 @@ Simplified model metadata system extracted from Hermes model_metadata.py.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 
 @dataclass
@@ -19,10 +19,10 @@ class ModelMetadata:
     context_window: int = 4096
     max_output_tokens: int = 4096
     capabilities: list[str] = field(default_factory=list)
-    pricing_input_per_million: Optional[float] = None
-    pricing_output_per_million: Optional[float] = None
+    pricing_input_per_million: float | None = None
+    pricing_output_per_million: float | None = None
     description: str = ""
-    release_date: Optional[str] = None
+    release_date: str | None = None
     deprecated: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -30,7 +30,7 @@ class ModelMetadata:
         """Check if model supports a capability."""
         return capability in self.capabilities
 
-    def estimate_cost(self, input_tokens: int, output_tokens: int) -> Optional[float]:
+    def estimate_cost(self, input_tokens: int, output_tokens: int) -> float | None:
         """Estimate cost in USD for given token counts."""
         if self.pricing_input_per_million is None or self.pricing_output_per_million is None:
             return None
@@ -56,7 +56,7 @@ class ModelMetadataRegistry:
         if metadata.id not in self._provider_models[metadata.provider]:
             self._provider_models[metadata.provider].append(metadata.id)
 
-    def get(self, provider: str, model_id: str) -> Optional[ModelMetadata]:
+    def get(self, provider: str, model_id: str) -> ModelMetadata | None:
         """Get model metadata by provider and ID."""
         return self._models.get(f"{provider}/{model_id}")
 
@@ -64,7 +64,7 @@ class ModelMetadataRegistry:
         """Get all models with given ID across providers."""
         return [m for k, m in self._models.items() if k.endswith(f"/{model_id}")]
 
-    def list_models(self, provider: Optional[str] = None) -> list[ModelMetadata]:
+    def list_models(self, provider: str | None = None) -> list[ModelMetadata]:
         """List all models, optionally filtered by provider."""
         if provider:
             return [
@@ -77,14 +77,14 @@ class ModelMetadataRegistry:
         """List model IDs for a provider."""
         return self._provider_models.get(provider, [])
 
-    def get_default_model(self, provider: str) -> Optional[str]:
+    def get_default_model(self, provider: str) -> str | None:
         """Get default model for a provider (first non-deprecated)."""
         models = self.list_provider_models(provider)
         return models[0] if models else None
 
 
 # Global registry instance
-_model_registry: Optional[ModelMetadataRegistry] = None
+_model_registry: ModelMetadataRegistry | None = None
 
 
 def get_model_registry() -> ModelMetadataRegistry:

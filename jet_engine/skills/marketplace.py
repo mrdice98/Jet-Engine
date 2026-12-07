@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
-from .definition import SkillDefinition, SkillDependency, SkillParameter
 from ..telemetry import trace_event
+from .definition import SkillDefinition, SkillParameter
 
 
 @dataclass
@@ -28,12 +28,12 @@ class MarketplaceSkill:
 
 class SkillMarketplace:
     """Manages skill marketplace - built-in catalog and remote marketplace."""
-    
+
     def __init__(self, marketplace_url: str = "https://api.jet-engine.ai/skills"):
         self.marketplace_url = marketplace_url
         self._catalog: dict[str, MarketplaceSkill] = {}
         self._initialize_builtin_catalog()
-    
+
     def _initialize_builtin_catalog(self) -> None:
         """Initialize built-in skill catalog."""
         builtin_skills = [
@@ -98,67 +98,67 @@ class SkillMarketplace:
                 verified=True,
             ),
         ]
-        
+
         for skill in builtin_skills:
             self._catalog[skill.skill_id] = skill
-    
-    def get_skill(self, skill_id: str) -> Optional[MarketplaceSkill]:
+
+    def get_skill(self, skill_id: str) -> MarketplaceSkill | None:
         """Get a skill from the marketplace."""
         return self._catalog.get(skill_id)
-    
+
     def search_skills(
         self,
         query: str = "",
-        category: Optional[str] = None,
-        tags: Optional[list[str]] = None,
+        category: str | None = None,
+        tags: list[str] | None = None,
         verified_only: bool = False,
     ) -> list[MarketplaceSkill]:
         """Search skills in the marketplace."""
         results = list(self._catalog.values())
-        
+
         if query:
             query_lower = query.lower()
             results = [
                 s for s in results
                 if query_lower in s.name.lower() or query_lower in s.description.lower()
             ]
-        
+
         if category:
             results = [s for s in results if s.category == category]
-        
+
         if tags:
             results = [s for s in results if any(tag in s.tags for tag in tags)]
-        
+
         if verified_only:
             results = [s for s in results if s.verified]
-        
+
         # Sort by relevance (verified first, then downloads, then rating)
         results.sort(key=lambda s: (s.verified, s.downloads, s.rating), reverse=True)
-        
+
         return results
-    
+
     def list_categories(self) -> list[str]:
         """List all categories."""
         return sorted(set(s.category for s in self._catalog.values()))
-    
+
     def get_categories(self) -> dict[str, int]:
         """Get category counts."""
         counts = {}
         for skill in self._catalog.values():
             counts[skill.category] = counts.get(skill.category, 0) + 1
         return counts
-    
+
     async def install_skill(
         self,
         skill_id: str,
         installer,  # SkillInstaller instance
-        version: Optional[str] = None,
+        version: str | None = None,
     ) -> SkillDefinition:
         """Install a skill from marketplace."""
         skill_info = self.get_skill(skill_id)
         if not skill_info:
             raise ValueError(f"Skill not found in marketplace: {skill_id}")
-        
+
         # In a real implementation, this would download from marketplace
         # For now, we'll create a basic skill definition
         skill = SkillDefinition(
@@ -171,21 +171,21 @@ class SkillMarketplace:
             tags=skill_info.tags,
             # Function would be loaded from downloaded package
         )
-        
+
         trace_event("skill_marketplace_install", skill_id=skill_id)
         return skill
-    
+
     def add_to_catalog(self, skill: MarketplaceSkill) -> None:
         """Add a skill to the local catalog."""
         self._catalog[skill.skill_id] = skill
-    
+
     def remove_from_catalog(self, skill_id: str) -> bool:
         """Remove a skill from the local catalog."""
         if skill_id in self._catalog:
             del self._catalog[skill_id]
             return True
         return False
-    
+
     def get_stats(self) -> dict[str, Any]:
         """Get marketplace statistics."""
         return {
@@ -199,7 +199,7 @@ class SkillMarketplace:
 def create_builtin_skills() -> list[SkillDefinition]:
     """Create built-in skill definitions that are always available."""
     skills = []
-    
+
     # Web search skill
     skills.append(SkillDefinition(
         skill_id="jet-engine.web-search",
@@ -216,7 +216,7 @@ def create_builtin_skills() -> list[SkillDefinition]:
         tags=["search", "web"],
         author="JET ENGINE Team",
     ))
-    
+
     # Code execution skill
     skills.append(SkillDefinition(
         skill_id="jet-engine.code-execution",
@@ -236,7 +236,7 @@ def create_builtin_skills() -> list[SkillDefinition]:
         tags=["code", "execution", "sandbox"],
         author="JET ENGINE Team",
     ))
-    
+
     # File operations skill
     skills.append(SkillDefinition(
         skill_id="jet-engine.file-operations",
@@ -258,7 +258,7 @@ def create_builtin_skills() -> list[SkillDefinition]:
         tags=["file", "io"],
         author="JET ENGINE Team",
     ))
-    
+
     # Data analysis skill
     skills.append(SkillDefinition(
         skill_id="jet-engine.data-analysis",
@@ -275,5 +275,5 @@ def create_builtin_skills() -> list[SkillDefinition]:
         tags=["data", "analysis", "visualization"],
         author="JET ENGINE Team",
     ))
-    
+
     return skills

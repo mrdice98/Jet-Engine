@@ -5,34 +5,31 @@ Provides the high-level interface for running agents.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Optional
+from typing import Any
 
 from .config import AgentConfig, load_config
 from .exceptions import (
-    AgentInitializationError,
     AgentRuntimeError,
     ConfigurationError,
     ProviderError,
-    ValidationError,
 )
 from .providers import (
     BaseProvider,
     ChatCompletionRequest,
     ChatMessage,
-    ModelInfo,
     ProviderRegistry,
     get_provider_registry,
 )
-from .telemetry import get_logger, trace_event
 from .runtime import (
     AutonomousAgentLoop,
     AutonomousLoopConfig,
     AutonomousLoopResult,
     CancellationToken,
 )
+from .telemetry import get_logger, trace_event
 
 
 @dataclass
@@ -42,9 +39,9 @@ class AgentResponse:
     content: str
     model: str
     provider: str
-    usage: Optional[dict[str, int]] = None
+    usage: dict[str, int] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
-    session_id: Optional[str] = None
+    session_id: str | None = None
 
 
 @dataclass
@@ -70,8 +67,8 @@ class Agent:
     def __init__(
         self,
         config: AgentConfig,
-        provider_registry: Optional[ProviderRegistry] = None,
-        session: Optional[AgentSession] = None,
+        provider_registry: ProviderRegistry | None = None,
+        session: AgentSession | None = None,
     ):
         self.config = config
         self.provider_registry = provider_registry or get_provider_registry()
@@ -79,7 +76,7 @@ class Agent:
             session_id=str(uuid.uuid4()),
             agent_id=config.agent_id,
         )
-        self._provider: Optional[BaseProvider] = None
+        self._provider: BaseProvider | None = None
         self._initialized = False
         self._logger = get_logger(__name__)
 
@@ -103,7 +100,7 @@ class Agent:
         name: str,
         system_instructions: str,
         default_provider: str = "openai",
-        default_model: Optional[str] = None,
+        default_model: str | None = None,
         **kwargs,
     ) -> Agent:
         """Create agent programmatically."""
@@ -186,12 +183,12 @@ class Agent:
         self,
         message: str,
         *,
-        model: Optional[str] = None,
-        provider: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        model: str | None = None,
+        provider: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
         stream: bool = False,
-        tools: Optional[list[dict[str, Any]]] = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AgentResponse:
         """Run the agent with a single message.
 
@@ -285,11 +282,11 @@ class Agent:
         self,
         message: str,
         *,
-        model: Optional[str] = None,
-        provider: Optional[str] = None,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-        tools: Optional[list[dict[str, Any]]] = None,
+        model: str | None = None,
+        provider: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[str]:
         """Run the agent with streaming response.
 
@@ -343,10 +340,10 @@ class Agent:
         self,
         task: str,
         *,
-        config: Optional[AutonomousLoopConfig] = None,
-        max_iterations: Optional[int] = None,
+        config: AutonomousLoopConfig | None = None,
+        max_iterations: int | None = None,
         stream: bool = False,
-        cancellation_token: Optional[CancellationToken] = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> AutonomousLoopResult:
         """Run the agent autonomously on a complex task.
         
@@ -372,31 +369,31 @@ class Agent:
         """
         if not self._initialized:
             await self.initialize()
-        
+
         # Create autonomous loop
         loop = AutonomousAgentLoop(
             agent=self,
             config=config,
             cancellation_token=cancellation_token,
         )
-        
+
         trace_event("agent_autonomous_start", session_id=self.session.session_id, task=task)
-        
+
         try:
             result = await loop.run(task, max_iterations=max_iterations, stream=stream)
-            
-            trace_event("agent_autonomous_complete", 
+
+            trace_event("agent_autonomous_complete",
                        session_id=self.session.session_id,
                        completed=result.completed,
                        total_turns=len(result.turns),
                        total_tokens=result.total_tokens)
-            
+
             return result
-            
+
         except Exception as e:
             trace_event("agent_autonomous_error", session_id=self.session.session_id, error=str(e))
             raise AgentRuntimeError(f"Autonomous execution failed: {e}") from e
-        
+
         finally:
             await loop.close()
 

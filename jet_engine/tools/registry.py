@@ -6,8 +6,9 @@ Manages tool definitions and registration.
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, get_type_hints
+from typing import Any, get_type_hints
 
 from ..providers import ToolDefinition as ProviderToolDefinition
 from ..telemetry import trace_event
@@ -22,7 +23,7 @@ class ToolParameter:
     description: str
     required: bool = True
     default: Any = None
-    enum: Optional[list[Any]] = None
+    enum: list[Any] | None = None
 
 
 @dataclass
@@ -72,10 +73,10 @@ class ToolDefinition:
     def from_function(
         cls,
         func: Callable,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
+        name: str | None = None,
+        description: str | None = None,
         category: str = "general",
-        tags: Optional[list[str]] = None,
+        tags: list[str] | None = None,
     ) -> ToolDefinition:
         """Create tool definition from a function."""
         sig = inspect.signature(func)
@@ -150,10 +151,10 @@ class ToolRegistry:
     def register_function(
         self,
         func: Callable,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
+        name: str | None = None,
+        description: str | None = None,
         category: str = "general",
-        tags: Optional[list[str]] = None,
+        tags: list[str] | None = None,
     ) -> ToolDefinition:
         """Register a function as a tool."""
         tool = ToolDefinition.from_function(func, name, description, category, tags)
@@ -173,7 +174,7 @@ class ToolRegistry:
             return True
         return False
 
-    def get(self, name: str) -> Optional[ToolDefinition]:
+    def get(self, name: str) -> ToolDefinition | None:
         """Get a tool by name."""
         return self._tools.get(name)
 
@@ -187,7 +188,7 @@ class ToolRegistry:
 
     def list_tools(
         self,
-        category: Optional[str] = None,
+        category: str | None = None,
         enabled_only: bool = True,
     ) -> list[ToolDefinition]:
         """List all tools."""
@@ -225,7 +226,7 @@ class ToolRegistry:
 
 
 # Global registry
-_tool_registry: Optional[ToolRegistry] = None
+_tool_registry: ToolRegistry | None = None
 
 
 def get_tool_registry() -> ToolRegistry:
@@ -240,10 +241,10 @@ def get_tool_registry() -> ToolRegistry:
 def register_tool(
     func: Callable = None,
     *,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
+    name: str | None = None,
+    description: str | None = None,
     category: str = "general",
-    tags: Optional[list[str]] = None,
+    tags: list[str] | None = None,
 ) -> Callable:
     """Decorator to register a function as a tool."""
 

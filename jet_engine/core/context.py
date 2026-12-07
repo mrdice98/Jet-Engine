@@ -7,7 +7,6 @@ Adapted from Hermes context_compressor.py.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
 
 from ..agent import ChatMessage
 from ..config import ContextConfig
@@ -43,7 +42,7 @@ class ContextWindow:
 class ContextManager:
     """Manages conversation context with compression and optimization."""
 
-    def __init__(self, config: Optional[ContextConfig] = None):
+    def __init__(self, config: ContextConfig | None = None):
         self.config = config or ContextConfig()
         self._token_estimator = self._default_token_estimator
 
@@ -69,9 +68,9 @@ class ContextManager:
     def build_context_window(
         self,
         messages: list[ChatMessage],
-        max_tokens: Optional[int] = None,
-        reserved_tokens: Optional[int] = None,
-        system_instructions: Optional[str] = None,
+        max_tokens: int | None = None,
+        reserved_tokens: int | None = None,
+        system_instructions: str | None = None,
     ) -> ContextWindow:
         """Build a context window from messages."""
         max_tokens = max_tokens or self.config.max_tokens
@@ -108,7 +107,7 @@ class ContextManager:
         messages: list[ChatMessage],
         max_tokens: int,
         strategy: str = "summarize",
-        system_instructions: Optional[str] = None,
+        system_instructions: str | None = None,
     ) -> list[ChatMessage]:
         """Compress context to fit within token limit."""
         if not messages:
@@ -133,7 +132,7 @@ class ContextManager:
         self,
         messages: list[ChatMessage],
         max_tokens: int,
-        system_instructions: Optional[str],
+        system_instructions: str | None,
     ) -> list[ChatMessage]:
         """Compress by summarizing older messages."""
         # Keep system message and most recent messages
@@ -183,7 +182,7 @@ class ContextManager:
         self,
         messages: list[ChatMessage],
         max_tokens: int,
-        system_instructions: Optional[str],
+        system_instructions: str | None,
     ) -> list[ChatMessage]:
         """Compress by truncating oldest messages."""
         result = []
@@ -215,7 +214,7 @@ class ContextManager:
         self,
         messages: list[ChatMessage],
         max_tokens: int,
-        system_instructions: Optional[str],
+        system_instructions: str | None,
     ) -> list[ChatMessage]:
         """Compress using sliding window (keep most recent)."""
         return self._compress_truncate(messages, max_tokens, system_instructions)
@@ -234,7 +233,7 @@ class ContextManager:
 class ContextCompressor:
     """High-level context compressor with multiple strategies."""
 
-    def __init__(self, context_manager: Optional[ContextManager] = None):
+    def __init__(self, context_manager: ContextManager | None = None):
         self.context_manager = context_manager or ContextManager()
 
     async def compress_async(

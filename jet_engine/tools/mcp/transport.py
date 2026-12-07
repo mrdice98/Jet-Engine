@@ -6,29 +6,28 @@ import asyncio
 import json
 import subprocess
 from abc import ABC, abstractmethod
-from typing import Any, AsyncIterator, Optional
 
 import aiohttp
 
 
 class MCPTransport(ABC):
     """Abstract MCP transport."""
-    
+
     @abstractmethod
     async def connect(self) -> None:
         """Establish connection."""
         pass
-    
+
     @abstractmethod
     async def send(self, message: str) -> None:
         """Send a message."""
         pass
-    
+
     @abstractmethod
-    async def receive(self) -> Optional[str]:
+    async def receive(self) -> str | None:
         """Receive a message."""
         pass
-    
+
     @abstractmethod
     async def close(self) -> None:
         """Close connection."""
@@ -37,7 +36,7 @@ class MCPTransport(ABC):
 
 class StdioTransport(MCPTransport):
     """Stdio transport for local MCP servers."""
-    
+
     def __init__(
         self,
         command: str,
@@ -47,16 +46,16 @@ class StdioTransport(MCPTransport):
         self.command = command
         self.args = args or []
         self.env = env or {}
-        self._process: Optional[subprocess.Popen] = None
-        self._stdin: Optional[asyncio.StreamWriter] = None
-        self._stdout: Optional[asyncio.StreamReader] = None
-    
+        self._process: subprocess.Popen | None = None
+        self._stdin: asyncio.StreamWriter | None = None
+        self._stdout: asyncio.StreamReader | None = None
+
     async def connect(self) -> None:
         # Prepare environment
         import os
         proc_env = os.environ.copy()
         proc_env.update(self.env)
-        
+
         # Start process
         self._process = await asyncio.create_subprocess_exec(
             self.command,
@@ -66,33 +65,33 @@ class StdioTransport(MCPTransport):
             stderr=asyncio.subprocess.PIPE,
             env=proc_env,
         )
-        
+
         self._stdin = self._process.stdin
         self._stdout = self._process.stdout
-    
+
     async def send(self, message: str) -> None:
         if not self._stdin:
             raise RuntimeError("Not connected")
-        
+
         data = (message + "\n").encode()
         self._stdin.write(data)
         await self._stdin.drain()
-    
-    async def receive(self) -> Optional[str]:
+
+    async def receive(self) -> str | None:
         if not self._stdout:
             return None
-        
+
         line = await self._stdout.readline()
         if not line:
             return None
         return line.decode().strip()
-    
+
     async def close(self) -> None:
         if self._process:
             self._process.terminate()
             try:
                 await asyncio.wait_for(self._process.wait(), timeout=5.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 self._process.kill()
                 await self._process.wait()
             self._process = None
@@ -102,18 +101,18 @@ class StdioTransport(MCPTransport):
 
 class SSETransport(MCPTransport):
     """SSE transport for remote MCP servers."""
-    
+
     def __init__(self, url: str, headers: dict[str, str] = None):
         self.url = url
         self.headers = headers or {}
-        self._session: Optional[aiohttp.ClientSession] = None
-        self._response: Optional[aiohttp.ClientResponse] = None
+        self._session: aiohttp.ClientSession | None = None
+        self._response: aiohttp.ClientResponse | None = None
         self._queue: asyncio.Queue = asyncio.Queue()
         self._connected = False
-    
+
     async def connect(self) -> None:
         self._session = aiohttp.ClientSession()
-        
+
         # Connect to SSE endpoint
         self._response = await self._session.get(
             self.url,
@@ -122,28 +121,28 @@ class SSETransport(MCPTransport):
                 **self.headers,
             },
         )
-        
+
         if self._response.status != 200:
             raise RuntimeError(f"SSE connection failed: {self._response.status}")
-        
+
         self._connected = True
         asyncio.create_task(self._read_sse())
-    
+
     async def _read_sse(self) -> None:
         """Read SSE events."""
         async for line in self._response.content:
             if not self._connected:
                 break
-            
+
             line = line.decode().strip()
             if line.startswith("data: "):
                 data = line[6:]
                 await self._queue.put(data)
-    
+
     async def send(self, message: str) -> None:
         if not self._session:
             raise RuntimeError("Not connected")
-        
+
         # For SSE, we POST to a separate endpoint
         # This is a simplified implementation
         post_url = self.url.replace("/sse", "/message")
@@ -154,15 +153,15 @@ class SSETransport(MCPTransport):
         ) as resp:
             if resp.status != 200:
                 raise RuntimeError(f"SSE send failed: {resp.status}")
-    
-    async def receive(self) -> Optional[str]:
+
+    async def receive(self) -> str | None:
         if not self._connected:
             return None
         try:
             return await asyncio.wait_for(self._queue.get(), timeout=1.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
-    
+
     async def close(self) -> None:
         self._connected = False
         if self._response:
@@ -173,22 +172,22 @@ class SSETransport(MCPTransport):
 
 class HTTPTransport(MCPTransport):
     """HTTP transport for MCP servers."""
-    
+
     def __init__(self, url: str, headers: dict[str, str] = None):
         self.url = url
         self.headers = headers or {}
-        self._session: Optional[aiohttp.ClientSession] = None
+        self._session: aiohttp.ClientSession | None = None
         self._queue: asyncio.Queue = asyncio.Queue()
         self._connected = False
-    
+
     async def connect(self) -> None:
         self._session = aiohttp.ClientSession()
         self._connected = True
-    
+
     async def send(self, message: str) -> None:
         if not self._session:
             raise RuntimeError("Not connected")
-        
+
         data = json.loads(message)
         async with self._session.post(
             self.url,
@@ -197,19 +196,19 @@ class HTTPTransport(MCPTransport):
         ) as resp:
             if resp.status != 200:
                 raise RuntimeError(f"HTTP send failed: {resp.status}")
-            
+
             # For HTTP, response comes in the same request
             result = await resp.json()
             await self._queue.put(json.dumps(result))
-    
-    async def receive(self) -> Optional[str]:
+
+    async def receive(self) -> str | None:
         if not self._connected:
             return None
         try:
             return await asyncio.wait_for(self._queue.get(), timeout=30.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
-    
+
     async def close(self) -> None:
         self._connected = False
         if self._session:

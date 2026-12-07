@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from ..telemetry import trace_event
 
@@ -34,17 +35,17 @@ class ScheduledTask:
     func: Callable
     args: tuple = field(default_factory=tuple)
     kwargs: dict[str, Any] = field(default_factory=dict)
-    cron: Optional[str] = None  # Cron expression
-    interval: Optional[float] = None  # Seconds
-    run_at: Optional[datetime] = None  # Specific time
-    max_runs: Optional[int] = None
+    cron: str | None = None  # Cron expression
+    interval: float | None = None  # Seconds
+    run_at: datetime | None = None  # Specific time
+    max_runs: int | None = None
     run_count: int = 0
     status: TaskStatus = TaskStatus.PENDING
-    next_run: Optional[datetime] = None
-    last_run: Optional[datetime] = None
+    next_run: datetime | None = None
+    last_run: datetime | None = None
     last_result: Any = None
-    last_error: Optional[str] = None
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    last_error: str | None = None
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class Scheduler:
@@ -53,17 +54,17 @@ class Scheduler:
     def __init__(self):
         self._tasks: dict[str, ScheduledTask] = {}
         self._running: bool = False
-        self._scheduler_task: Optional[asyncio.Task] = None
+        self._scheduler_task: asyncio.Task | None = None
 
     def add_task(
         self,
         name: str,
         func: Callable,
         *args,
-        cron: Optional[str] = None,
-        interval: Optional[float] = None,
-        run_at: Optional[datetime] = None,
-        max_runs: Optional[int] = None,
+        cron: str | None = None,
+        interval: float | None = None,
+        run_at: datetime | None = None,
+        max_runs: int | None = None,
         **kwargs,
     ) -> str:
         """Add a scheduled task."""
@@ -90,7 +91,7 @@ class Scheduler:
 
     def _calculate_next_run(self, task: ScheduledTask) -> None:
         """Calculate next run time."""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
 
         if task.run_at and task.run_count == 0:
             task.next_run = task.run_at
@@ -130,11 +131,11 @@ class Scheduler:
             return True
         return False
 
-    def get_task(self, task_id: str) -> Optional[ScheduledTask]:
+    def get_task(self, task_id: str) -> ScheduledTask | None:
         """Get a task."""
         return self._tasks.get(task_id)
 
-    def list_tasks(self, status: Optional[TaskStatus] = None) -> list[ScheduledTask]:
+    def list_tasks(self, status: TaskStatus | None = None) -> list[ScheduledTask]:
         """List tasks."""
         tasks = list(self._tasks.values())
         if status:
@@ -171,7 +172,7 @@ class Scheduler:
 
     async def _check_tasks(self) -> None:
         """Check and run due tasks."""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         for task in list(self._tasks.values()):
             if task.status in (TaskStatus.CANCELLED, TaskStatus.FAILED):
                 continue
@@ -184,7 +185,7 @@ class Scheduler:
     async def _run_task(self, task: ScheduledTask) -> None:
         """Run a single task."""
         task.status = TaskStatus.RUNNING
-        task.last_run = datetime.utcnow()
+        task.last_run = datetime.now(UTC)
         trace_event("scheduler.task_start", task_id=task.task_id, name=task.name)
 
         try:
@@ -209,7 +210,7 @@ class Scheduler:
 
 
 # Global scheduler
-_scheduler: Optional[Scheduler] = None
+_scheduler: Scheduler | None = None
 
 
 def get_scheduler() -> Scheduler:
@@ -224,10 +225,10 @@ async def schedule_task(
     name: str,
     func: Callable,
     *args,
-    cron: Optional[str] = None,
-    interval: Optional[float] = None,
-    run_at: Optional[datetime] = None,
-    max_runs: Optional[int] = None,
+    cron: str | None = None,
+    interval: float | None = None,
+    run_at: datetime | None = None,
+    max_runs: int | None = None,
     **kwargs,
 ) -> str:
     """Schedule a task."""

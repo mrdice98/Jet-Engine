@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Callable, Optional
+from typing import Any
 
 from ..telemetry import trace_event
 
@@ -37,12 +38,12 @@ class AgentMessage:
     source_agent_id: str
     target_agent_id: str
     payload: dict[str, Any] = field(default_factory=dict)
-    correlation_id: Optional[str] = None  # For request/response pairing
+    correlation_id: str | None = None  # For request/response pairing
     priority: MessagePriority = MessagePriority.NORMAL
     timestamp: datetime = field(default_factory=datetime.utcnow)
-    expires_at: Optional[datetime] = None
+    expires_at: datetime | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
-    
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "message_id": self.message_id,
@@ -56,7 +57,7 @@ class AgentMessage:
             "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             "metadata": self.metadata,
         }
-    
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AgentMessage:
         return cls(
@@ -75,49 +76,49 @@ class AgentMessage:
 
 class AgentCommunicator:
     """Handles communication between agents."""
-    
+
     def __init__(self):
         self._message_handlers: dict[str, list[Callable]] = {}
         self._pending_responses: dict[str, asyncio.Future] = {}
         self._message_queues: dict[str, asyncio.Queue] = {}
         self._running = False
-        self._router_task: Optional[asyncio.Task] = None
-    
+        self._router_task: asyncio.Task | None = None
+
     def register_agent(self, agent_id: str) -> None:
         """Register an agent for message routing."""
         if agent_id not in self._message_queues:
             self._message_queues[agent_id] = asyncio.Queue()
             self._message_handlers[agent_id] = []
-    
+
     def unregister_agent(self, agent_id: str) -> None:
         """Unregister an agent."""
         self._message_queues.pop(agent_id, None)
         self._message_handlers.pop(agent_id, None)
-    
+
     def add_message_handler(
         self,
         agent_id: str,
         handler: Callable[[AgentMessage], Any],
-        message_types: Optional[list[MessageType]] = None,
+        message_types: list[MessageType] | None = None,
     ) -> None:
         """Add a message handler for an agent."""
         if agent_id not in self._message_handlers:
             self.register_agent(agent_id)
-        
+
         self._message_handlers[agent_id].append({
             "handler": handler,
             "types": message_types or list(MessageType),
         })
-    
+
     async def send_message(self, message: AgentMessage) -> bool:
         """Send a message to an agent."""
         target_queue = self._message_queues.get(message.target_agent_id)
         if not target_queue:
-            trace_event("message_send_failed", 
+            trace_event("message_send_failed",
                        target=message.target_agent_id,
                        reason="agent_not_registered")
             return False
-        
+
         await target_queue.put(message)
         trace_event("message_sent",
                    message_id=message.message_id,
@@ -125,7 +126,7 @@ class AgentCommunicator:
                    source=message.source_agent_id,
                    target=message.target_agent_id)
         return True
-    
+
     async def send_request(
         self,
         source_agent_id: str,
@@ -133,11 +134,11 @@ class AgentCommunicator:
         payload: dict[str, Any],
         timeout: float = 30.0,
         priority: MessagePriority = MessagePriority.NORMAL,
-    ) -> Optional[AgentMessage]:
+    ) -> AgentMessage | None:
         """Send a request and wait for response."""
         correlation_id = str(uuid.uuid4())
         message_id = str(uuid.uuid4())
-        
+
         request = AgentMessage(
             message_id=message_id,
             message_type=MessageType.REQUEST,
@@ -147,23 +148,23 @@ class AgentCommunicator:
             correlation_id=correlation_id,
             priority=priority,
         )
-        
+
         # Create future for response
         future = asyncio.get_event_loop().create_future()
         self._pending_responses[correlation_id] = future
-        
+
         # Send request
         await self.send_message(request)
-        
+
         try:
             response = await asyncio.wait_for(future, timeout=timeout)
             return response
-        except asyncio.TimeoutError:
+        except TimeoutError:
             trace_event("request_timeout", correlation_id=correlation_id)
             return None
         finally:
             self._pending_responses.pop(correlation_id, None)
-    
+
     async def send_notification(
         self,
         source_agent_id: str,
@@ -181,18 +182,18 @@ class AgentCommunicator:
             priority=priority,
         )
         return await self.send_message(message)
-    
+
     async def broadcast(
         self,
         source_agent_id: str,
         payload: dict[str, Any],
-        exclude: Optional[list[str]] = None,
+        exclude: list[str] | None = None,
         message_type: MessageType = MessageType.NOTIFICATION,
     ) -> int:
         """Broadcast message to all registered agents."""
         exclude = exclude or []
         count = 0
-        
+
         for agent_id in self._message_queues:
             if agent_id != source_agent_id and agent_id not in exclude:
                 message = AgentMessage(
@@ -204,18 +205,18 @@ class AgentCommunicator:
                 )
                 if await self.send_message(message):
                     count += 1
-        
+
         return count
-    
+
     async def start(self) -> None:
         """Start the message router."""
         if self._running:
             return
-        
+
         self._running = True
         self._router_task = asyncio.create_task(self._route_messages())
         trace_event("communicator_started")
-    
+
     async def stop(self) -> None:
         """Stop the message router."""
         self._running = False
@@ -226,7 +227,7 @@ class AgentCommunicator:
             except asyncio.CancelledError:
                 pass
         trace_event("communicator_stopped")
-    
+
     async def _route_messages(self) -> None:
         """Route messages to handlers."""
         while self._running:
@@ -236,13 +237,13 @@ class AgentCommunicator:
                     try:
                         message = await asyncio.wait_for(queue.get(), timeout=0.1)
                         await self._deliver_message(agent_id, message)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         continue
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 trace_event("message_router_error", error=str(e))
-    
+
     async def _deliver_message(self, agent_id: str, message: AgentMessage) -> None:
         """Deliver message to agent handlers."""
         # Check if it's a response to a pending request
@@ -251,7 +252,7 @@ class AgentCommunicator:
             if not future.done():
                 future.set_result(message)
             return
-        
+
         # Deliver to handlers
         handlers = self._message_handlers.get(agent_id, [])
         for handler_info in handlers:
@@ -267,17 +268,17 @@ class AgentCommunicator:
                                agent_id=agent_id,
                                message_id=message.message_id,
                                error=str(e))
-        
+
         trace_event("message_delivered",
                    message_id=message.message_id,
                    target=agent_id,
                    type=message.message_type.value)
-    
+
     def get_queue_size(self, agent_id: str) -> int:
         """Get message queue size for an agent."""
         queue = self._message_queues.get(agent_id)
         return queue.qsize() if queue else 0
-    
+
     def get_stats(self) -> dict[str, Any]:
         """Get communicator statistics."""
         return {

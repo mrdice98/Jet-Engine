@@ -5,10 +5,10 @@ Standardized event definitions for tracing and monitoring.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Optional
-import uuid
+from typing import Any
 
 
 @dataclass
@@ -18,8 +18,8 @@ class TelemetryEvent:
     event_type: str
     timestamp: datetime = field(default_factory=datetime.utcnow)
     trace_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    session_id: Optional[str] = None
-    agent_id: Optional[str] = None
+    session_id: str | None = None
+    agent_id: str | None = None
     fields: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -61,8 +61,8 @@ class AgentRunStartEvent(TelemetryEvent):
     def __init__(
         self,
         session_id: str,
-        agent_id: Optional[str] = None,
-        model: Optional[str] = None,
+        agent_id: str | None = None,
+        model: str | None = None,
         **fields,
     ):
         super().__init__(
@@ -80,9 +80,9 @@ class AgentRunCompleteEvent(TelemetryEvent):
     def __init__(
         self,
         session_id: str,
-        agent_id: Optional[str] = None,
-        duration_ms: Optional[float] = None,
-        tokens_used: Optional[int] = None,
+        agent_id: str | None = None,
+        duration_ms: float | None = None,
+        tokens_used: int | None = None,
         **fields,
     ):
         super().__init__(
@@ -104,7 +104,7 @@ class AgentRunErrorEvent(TelemetryEvent):
     def __init__(
         self,
         session_id: str,
-        agent_id: Optional[str] = None,
+        agent_id: str | None = None,
         error: str = "",
         error_type: str = "",
         **fields,
@@ -126,8 +126,8 @@ class ProviderRequestEvent(TelemetryEvent):
         self,
         provider: str,
         model: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
         stream: bool = False,
         **fields,
     ):
@@ -147,11 +147,11 @@ class ProviderResponseEvent(TelemetryEvent):
         self,
         provider: str,
         model: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
-        duration_ms: Optional[float] = None,
-        tokens_prompt: Optional[int] = None,
-        tokens_completion: Optional[int] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
+        duration_ms: float | None = None,
+        tokens_prompt: int | None = None,
+        tokens_completion: int | None = None,
         **fields,
     ):
         super().__init__(
@@ -177,11 +177,11 @@ class ProviderErrorEvent(TelemetryEvent):
         self,
         provider: str,
         model: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
         error: str = "",
         error_type: str = "",
-        status_code: Optional[int] = None,
+        status_code: int | None = None,
         **fields,
     ):
         super().__init__(
@@ -207,9 +207,9 @@ class ToolCallEvent(TelemetryEvent):
     def __init__(
         self,
         tool_name: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
-        arguments: Optional[dict[str, Any]] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
+        arguments: dict[str, Any] | None = None,
         **fields,
     ):
         super().__init__(
@@ -227,12 +227,12 @@ class ToolResultEvent(TelemetryEvent):
     def __init__(
         self,
         tool_name: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
         success: bool = True,
-        duration_ms: Optional[float] = None,
-        result: Optional[Any] = None,
-        error: Optional[str] = None,
+        duration_ms: float | None = None,
+        result: Any | None = None,
+        error: str | None = None,
         **fields,
     ):
         super().__init__(
@@ -276,9 +276,9 @@ class SessionClosedEvent(TelemetryEvent):
     def __init__(
         self,
         session_id: str,
-        agent_id: Optional[str] = None,
-        duration_ms: Optional[float] = None,
-        message_count: Optional[int] = None,
+        agent_id: str | None = None,
+        duration_ms: float | None = None,
+        message_count: int | None = None,
         **fields,
     ):
         super().__init__(
@@ -302,8 +302,8 @@ class SecurityViolationEvent(TelemetryEvent):
         self,
         policy: str,
         resource: str,
-        session_id: Optional[str] = None,
-        agent_id: Optional[str] = None,
+        session_id: str | None = None,
+        agent_id: str | None = None,
         action: str = "",
         **fields,
     ):
@@ -346,8 +346,8 @@ def create_agent_initialized(
 
 def create_agent_run_start(
     session_id: str,
-    agent_id: Optional[str] = None,
-    model: Optional[str] = None,
+    agent_id: str | None = None,
+    model: str | None = None,
     **fields,
 ) -> AgentRunStartEvent:
     return AgentRunStartEvent(session_id, agent_id, model, **fields)
@@ -355,9 +355,9 @@ def create_agent_run_start(
 
 def create_agent_run_complete(
     session_id: str,
-    agent_id: Optional[str] = None,
-    duration_ms: Optional[float] = None,
-    tokens_used: Optional[int] = None,
+    agent_id: str | None = None,
+    duration_ms: float | None = None,
+    tokens_used: int | None = None,
     **fields,
 ) -> AgentRunCompleteEvent:
     return AgentRunCompleteEvent(session_id, agent_id, duration_ms, tokens_used, **fields)
@@ -366,8 +366,8 @@ def create_agent_run_complete(
 def create_provider_request(
     provider: str,
     model: str,
-    session_id: Optional[str] = None,
-    agent_id: Optional[str] = None,
+    session_id: str | None = None,
+    agent_id: str | None = None,
     stream: bool = False,
     **fields,
 ) -> ProviderRequestEvent:
@@ -377,11 +377,11 @@ def create_provider_request(
 def create_provider_response(
     provider: str,
     model: str,
-    session_id: Optional[str] = None,
-    agent_id: Optional[str] = None,
-    duration_ms: Optional[float] = None,
-    tokens_prompt: Optional[int] = None,
-    tokens_completion: Optional[int] = None,
+    session_id: str | None = None,
+    agent_id: str | None = None,
+    duration_ms: float | None = None,
+    tokens_prompt: int | None = None,
+    tokens_completion: int | None = None,
     **fields,
 ) -> ProviderResponseEvent:
     return ProviderResponseEvent(
@@ -391,9 +391,9 @@ def create_provider_response(
 
 def create_tool_call(
     tool_name: str,
-    session_id: Optional[str] = None,
-    agent_id: Optional[str] = None,
-    arguments: Optional[dict[str, Any]] = None,
+    session_id: str | None = None,
+    agent_id: str | None = None,
+    arguments: dict[str, Any] | None = None,
     **fields,
 ) -> ToolCallEvent:
     return ToolCallEvent(tool_name, session_id, agent_id, arguments, **fields)
@@ -401,12 +401,12 @@ def create_tool_call(
 
 def create_tool_result(
     tool_name: str,
-    session_id: Optional[str] = None,
-    agent_id: Optional[str] = None,
+    session_id: str | None = None,
+    agent_id: str | None = None,
     success: bool = True,
-    duration_ms: Optional[float] = None,
-    result: Optional[Any] = None,
-    error: Optional[str] = None,
+    duration_ms: float | None = None,
+    result: Any | None = None,
+    error: str | None = None,
     **fields,
 ) -> ToolResultEvent:
     return ToolResultEvent(

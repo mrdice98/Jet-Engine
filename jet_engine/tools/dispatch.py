@@ -5,12 +5,12 @@ Dispatches tool calls to appropriate handlers with routing and middleware.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any
 
-from ..telemetry import trace_event
-from .registry import ToolRegistry, ToolDefinition
 from .executor import ToolExecutor, ToolResult
+from .registry import ToolRegistry
 
 
 @dataclass
@@ -28,8 +28,8 @@ class ToolDispatcher:
 
     def __init__(
         self,
-        registry: Optional[ToolRegistry] = None,
-        executor: Optional[ToolExecutor] = None,
+        registry: ToolRegistry | None = None,
+        executor: ToolExecutor | None = None,
     ):
         self.registry = registry
         self.executor = executor or ToolExecutor(registry)
@@ -49,8 +49,8 @@ class ToolDispatcher:
     async def dispatch(
         self,
         tool_call: dict[str, Any],
-        context: Optional[DispatchContext] = None,
-        timeout: Optional[float] = None,
+        context: DispatchContext | None = None,
+        timeout: float | None = None,
     ) -> ToolResult:
         """Dispatch a tool call through middleware and executor."""
         # Run pre-execution middleware
@@ -75,8 +75,8 @@ class ToolDispatcher:
     async def dispatch_batch(
         self,
         tool_calls: list[dict[str, Any]],
-        context: Optional[DispatchContext] = None,
-        timeout: Optional[float] = None,
+        context: DispatchContext | None = None,
+        timeout: float | None = None,
         parallel: bool = True,
     ) -> list[ToolResult]:
         """Dispatch multiple tool calls."""
@@ -88,7 +88,7 @@ class ToolDispatcher:
 
 def dispatch_tool(
     tool_call: dict[str, Any],
-    registry: Optional[ToolRegistry] = None,
+    registry: ToolRegistry | None = None,
     timeout: float = 30.0,
     **context,
 ) -> ToolResult:

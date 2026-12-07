@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-import asyncio
-import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
-from ..base import MemoryEntry, MemoryType, MemoryStore
-from ...telemetry import trace_event
+
+from ..base import MemoryEntry, MemoryStore, MemoryType
 
 
 @dataclass
 class VectorDocument:
     """A document with its embedding vector."""
-    
+
     doc_id: str
     content: str
     embedding: list[float]
@@ -28,23 +26,23 @@ class VectorDocument:
 
 class EmbeddingProvider(ABC):
     """Abstract embedding provider."""
-    
+
     @abstractmethod
     async def embed(self, text: str) -> list[float]:
         """Generate embedding for text."""
         pass
-    
+
     @abstractmethod
     async def embed_batch(self, texts: list[str]) -> list[list[float]]:
         """Generate embeddings for multiple texts."""
         pass
-    
+
     @property
     @abstractmethod
     def dimension(self) -> int:
         """Embedding dimension."""
         pass
-    
+
     @property
     @abstractmethod
     def model_name(self) -> str:
@@ -54,78 +52,78 @@ class EmbeddingProvider(ABC):
 
 class VectorStoreBase(ABC):
     """Abstract vector store."""
-    
+
     @abstractmethod
     async def add(self, doc: VectorDocument) -> None:
         """Add a document."""
         pass
-    
+
     @abstractmethod
     async def add_batch(self, docs: list[VectorDocument]) -> None:
         """Add multiple documents."""
         pass
-    
+
     @abstractmethod
     async def search(
         self,
         query_embedding: list[float],
         limit: int = 10,
-        filter_metadata: Optional[dict[str, Any]] = None,
+        filter_metadata: dict[str, Any] | None = None,
     ) -> list[tuple[VectorDocument, float]]:
         """Search for similar documents. Returns (doc, score) tuples."""
         pass
-    
+
     @abstractmethod
     async def delete(self, doc_id: str) -> bool:
         """Delete a document."""
         pass
-    
+
     @abstractmethod
     async def clear(self) -> int:
         """Clear all documents."""
         pass
-    
+
     @abstractmethod
-    async def get(self, doc_id: str) -> Optional[VectorDocument]:
+    async def get(self, doc_id: str) -> VectorDocument | None:
         """Get a document by ID."""
         pass
 
 
 class InMemoryVectorStore(VectorStoreBase):
     """In-memory vector store using numpy for similarity search."""
-    
+
     def __init__(self):
         self._documents: dict[str, VectorDocument] = {}
         self._embeddings: dict[str, np.ndarray] = {}
-    
+
     async def add(self, doc: VectorDocument) -> None:
         self._documents[doc.doc_id] = doc
         self._embeddings[doc.doc_id] = np.array(doc.embedding, dtype=np.float32)
-    
+
     async def add_batch(self, docs: list[VectorDocument]) -> None:
         for doc in docs:
             await self.add(doc)
-    
+
     async def search(
         self,
         query_embedding: list[float],
         limit: int = 10,
-        filter_metadata: Optional[dict[str, Any]] = None,
+        filter_metadata: dict[str, Any] | None = None,
     ) -> list[tuple[VectorDocument, float]]:
         if not self._embeddings:
             return []
-        
+
         query_vec = np.array(query_embedding, dtype=np.float32)
-        
+
         # Normalize query
         query_norm = np.linalg.norm(query_vec)
         if query_norm > 0:
             query_vec = query_vec / query_norm
-        
+
         results = []
         for doc_id, embedding in self._embeddings.items():
             doc = self._documents[doc_id]
-            
+
             # Apply metadata filter
             if filter_metadata:
                 match = True
@@ -135,54 +133,54 @@ class InMemoryVectorStore(VectorStoreBase):
                         break
                 if not match:
                     continue
-            
+
             # Cosine similarity
             doc_norm = np.linalg.norm(embedding)
             if doc_norm > 0:
                 similarity = np.dot(query_vec, embedding / doc_norm)
             else:
                 similarity = 0.0
-            
+
             results.append((doc, float(similarity)))
-        
+
         # Sort by similarity (descending)
         results.sort(key=lambda x: x[1], reverse=True)
         return results[:limit]
-    
+
     async def delete(self, doc_id: str) -> bool:
         if doc_id in self._documents:
             del self._documents[doc_id]
             del self._embeddings[doc_id]
             return True
         return False
-    
+
     async def clear(self) -> int:
         count = len(self._documents)
         self._documents.clear()
         self._embeddings.clear()
         return count
-    
-    async def get(self, doc_id: str) -> Optional[VectorDocument]:
+
+    async def get(self, doc_id: str) -> VectorDocument | None:
         return self._documents.get(doc_id)
 
 
 class VectorMemoryStore(MemoryStore):
     """Memory store backed by vector database for semantic search."""
-    
+
     def __init__(
         self,
         vector_store: VectorStoreBase,
         embedding_provider: EmbeddingProvider,
-        base_store: Optional[MemoryStore] = None,
+        base_store: MemoryStore | None = None,
     ):
         self.vector_store = vector_store
         self.embedding_provider = embedding_provider
         self.base_store = base_store  # For exact lookups and metadata
-    
+
     async def add(self, entry: MemoryEntry) -> None:
         # Generate embedding
         embedding = await self.embedding_provider.embed(entry.content)
-        
+
         doc = VectorDocument(
             doc_id=entry.memory_id,
             content=entry.content,
@@ -196,60 +194,60 @@ class VectorMemoryStore(MemoryStore):
             memory_type=entry.memory_type,
             created_at=entry.created_at,
         )
-        
+
         await self.vector_store.add(doc)
-        
+
         # Also store in base store if available
         if self.base_store:
             await self.base_store.add(entry)
-    
-    async def get(self, memory_id: str) -> Optional[MemoryEntry]:
+
+    async def get(self, memory_id: str) -> MemoryEntry | None:
         if self.base_store:
             return await self.base_store.get(memory_id)
-        
+
         # Try vector store
         doc = await self.vector_store.get(memory_id)
         if doc:
             return self._doc_to_entry(doc)
         return None
-    
+
     async def search(
         self,
         query: str,
-        memory_type: Optional[MemoryType] = None,
+        memory_type: MemoryType | None = None,
         limit: int = 10,
     ) -> list[MemoryEntry]:
         # Generate query embedding
         query_embedding = await self.embedding_provider.embed(query)
-        
+
         # Build filter
         filter_metadata = {}
         if memory_type:
             filter_metadata["memory_type"] = memory_type.value
-        
+
         # Search vector store
         results = await self.vector_store.search(
             query_embedding,
             limit=limit,
             filter_metadata=filter_metadata,
         )
-        
+
         # Convert to MemoryEntries
         entries = []
         for doc, score in results:
             entry = self._doc_to_entry(doc)
             entry.metadata["similarity_score"] = score
             entries.append(entry)
-        
+
         return entries
-    
+
     async def delete(self, memory_id: str) -> bool:
         deleted = await self.vector_store.delete(memory_id)
         if self.base_store:
             await self.base_store.delete(memory_id)
         return deleted
-    
-    async def clear(self, memory_type: Optional[MemoryType] = None) -> int:
+
+    async def clear(self, memory_type: MemoryType | None = None) -> int:
         if memory_type:
             # Delete by filter - would need store-specific implementation
             # For now, clear all
@@ -258,14 +256,14 @@ class VectorMemoryStore(MemoryStore):
         if self.base_store:
             await self.base_store.clear(memory_type)
         return count
-    
+
     def _doc_to_entry(self, doc: VectorDocument) -> MemoryEntry:
         """Convert VectorDocument to MemoryEntry."""
         return MemoryEntry(
             memory_id=doc.doc_id,
             memory_type=doc.memory_type,
             content=doc.content,
-            metadata={k: v for k, v in doc.metadata.items() 
+            metadata={k: v for k, v in doc.metadata.items()
                      if k not in ["memory_type", "tags", "importance"]},
             tags=doc.metadata.get("tags", []),
             importance=doc.metadata.get("importance", 1.0),
@@ -276,19 +274,19 @@ class VectorMemoryStore(MemoryStore):
 # Optional: ChromaDB backend
 class ChromaVectorStore(VectorStoreBase):
     """ChromaDB vector store backend."""
-    
+
     def __init__(self, collection_name: str = "jet_engine_memory", persist_dir: str = "./chroma_db"):
         self.collection_name = collection_name
         self.persist_dir = persist_dir
         self._client = None
         self._collection = None
-    
+
     async def _ensure_client(self) -> None:
         if self._client is None:
             try:
                 import chromadb
                 from chromadb.config import Settings
-                
+
                 self._client = chromadb.PersistentClient(
                     path=self.persist_dir,
                     settings=Settings(anonymized_telemetry=False),
@@ -299,7 +297,7 @@ class ChromaVectorStore(VectorStoreBase):
                 )
             except ImportError:
                 raise RuntimeError("chromadb not installed. Install with: pip install chromadb")
-    
+
     async def add(self, doc: VectorDocument) -> None:
         await self._ensure_client()
         self._collection.add(
@@ -308,7 +306,7 @@ class ChromaVectorStore(VectorStoreBase):
             documents=[doc.content],
             metadatas=[doc.metadata],
         )
-    
+
     async def add_batch(self, docs: list[VectorDocument]) -> None:
         await self._ensure_client()
         self._collection.add(
@@ -317,24 +315,24 @@ class ChromaVectorStore(VectorStoreBase):
             documents=[d.content for d in docs],
             metadatas=[d.metadata for d in docs],
         )
-    
+
     async def search(
         self,
         query_embedding: list[float],
         limit: int = 10,
-        filter_metadata: Optional[dict[str, Any]] = None,
+        filter_metadata: dict[str, Any] | None = None,
     ) -> list[tuple[VectorDocument, float]]:
         await self._ensure_client()
-        
+
         where = filter_metadata if filter_metadata else None
-        
+
         results = self._collection.query(
             query_embeddings=[query_embedding],
             n_results=limit,
             where=where,
             include=["documents", "metadatas", "distances"],
         )
-        
+
         out = []
         if results["ids"] and results["ids"][0]:
             for i, doc_id in enumerate(results["ids"][0]):
@@ -349,9 +347,9 @@ class ChromaVectorStore(VectorStoreBase):
                 distance = results["distances"][0][i]
                 similarity = 1.0 - distance
                 out.append((doc, similarity))
-        
+
         return out
-    
+
     async def delete(self, doc_id: str) -> bool:
         await self._ensure_client()
         try:
@@ -359,7 +357,7 @@ class ChromaVectorStore(VectorStoreBase):
             return True
         except Exception:
             return False
-    
+
     async def clear(self) -> int:
         await self._ensure_client()
         # Get all IDs and delete
@@ -368,8 +366,8 @@ class ChromaVectorStore(VectorStoreBase):
             self._collection.delete(ids=all_docs["ids"])
             return len(all_docs["ids"])
         return 0
-    
-    async def get(self, doc_id: str) -> Optional[VectorDocument]:
+
+    async def get(self, doc_id: str) -> VectorDocument | None:
         await self._ensure_client()
         results = self._collection.get(ids=[doc_id], include=["documents", "metadatas", "embeddings"])
         if results["ids"] and results["ids"][0]:
@@ -385,20 +383,20 @@ class ChromaVectorStore(VectorStoreBase):
 # Optional: Qdrant backend
 class QdrantVectorStore(VectorStoreBase):
     """Qdrant vector store backend."""
-    
+
     def __init__(self, collection_name: str = "jet_engine_memory", url: str = "http://localhost:6333"):
         self.collection_name = collection_name
         self.url = url
         self._client = None
-    
+
     async def _ensure_client(self) -> None:
         if self._client is None:
             try:
                 from qdrant_client import QdrantClient
                 from qdrant_client.models import Distance, VectorParams
-                
+
                 self._client = QdrantClient(url=self.url)
-                
+
                 # Create collection if not exists
                 collections = self._client.get_collections().collections
                 if not any(c.name == self.collection_name for c in collections):
@@ -408,11 +406,11 @@ class QdrantVectorStore(VectorStoreBase):
                     )
             except ImportError:
                 raise RuntimeError("qdrant-client not installed. Install with: pip install qdrant-client")
-    
+
     async def add(self, doc: VectorDocument) -> None:
         await self._ensure_client()
         from qdrant_client.models import PointStruct
-        
+
         self._client.upsert(
             collection_name=self.collection_name,
             points=[PointStruct(
@@ -424,11 +422,11 @@ class QdrantVectorStore(VectorStoreBase):
                 },
             )],
         )
-    
+
     async def add_batch(self, docs: list[VectorDocument]) -> None:
         await self._ensure_client()
         from qdrant_client.models import PointStruct
-        
+
         points = [
             PointStruct(
                 id=doc.doc_id,
@@ -441,16 +439,16 @@ class QdrantVectorStore(VectorStoreBase):
             for doc in docs
         ]
         self._client.upsert(collection_name=self.collection_name, points=points)
-    
+
     async def search(
         self,
         query_embedding: list[float],
         limit: int = 10,
-        filter_metadata: Optional[dict[str, Any]] = None,
+        filter_metadata: dict[str, Any] | None = None,
     ) -> list[tuple[VectorDocument, float]]:
         await self._ensure_client()
-        from qdrant_client.models import Filter, FieldCondition, MatchValue
-        
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
+
         query_filter = None
         if filter_metadata:
             conditions = [
@@ -458,7 +456,7 @@ class QdrantVectorStore(VectorStoreBase):
                 for k, v in filter_metadata.items()
             ]
             query_filter = Filter(must=conditions)
-        
+
         results = self._client.search(
             collection_name=self.collection_name,
             query_vector=query_embedding,
@@ -467,7 +465,7 @@ class QdrantVectorStore(VectorStoreBase):
             with_payload=True,
             with_vectors=False,
         )
-        
+
         out = []
         for hit in results:
             payload = hit.payload or {}
@@ -479,9 +477,9 @@ class QdrantVectorStore(VectorStoreBase):
                 metadata=payload,
             )
             out.append((doc, hit.score))
-        
+
         return out
-    
+
     async def delete(self, doc_id: str) -> bool:
         await self._ensure_client()
         try:
@@ -489,7 +487,7 @@ class QdrantVectorStore(VectorStoreBase):
             return True
         except Exception:
             return False
-    
+
     async def clear(self) -> int:
         await self._ensure_client()
         # Delete collection and recreate
@@ -500,8 +498,8 @@ class QdrantVectorStore(VectorStoreBase):
             vectors_config=VectorParams(size=1536, distance=Distance.COSINE),
         )
         return 0
-    
-    async def get(self, doc_id: str) -> Optional[VectorDocument]:
+
+    async def get(self, doc_id: str) -> VectorDocument | None:
         await self._ensure_client()
         results = self._client.retrieve(
             collection_name=self.collection_name,
